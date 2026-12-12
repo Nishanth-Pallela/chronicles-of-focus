@@ -1,0 +1,2843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chronicles of Focus — 2-Player Co-Op Study RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --pixel-font: 'Press Start 2P', monospace;
+      --ui-font: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    body {
+      font-family: var(--ui-font);
+      background-color: #090d16;
+      color: #e2e8f0;
+      overflow-x: hidden;
+      user-select: none;
+    }
+    .font-pixel {
+      font-family: var(--pixel-font);
+      letter-spacing: 0.04em;
+    }
+    canvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .pixel-border {
+      border: 2px solid #334155;
+      box-shadow: 0 4px 0 #020617, inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .pixel-border-gold {
+      border: 2px solid #eab308;
+      box-shadow: 0 4px 0 #422006, inset 0 1px 0 rgba(254, 240, 138, 0.25);
+    }
+    .pixel-btn {
+      transition: transform 0.08s ease, filter 0.12s ease;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.65);
+    }
+    .pixel-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.65);
+    }
+    .pixel-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    /* Custom thin dark scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+
+  <!-- ==================== GLOBAL TOAST / MESSAGE BANNER ==================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+  <!-- ==================== FULL-SCREEN FOCUS VEIL (ACTIVE STUDY TIMER) ==================== -->
+  <div id="focus-veil" class="fixed inset-0 z-50 hidden flex-col justify-between pointer-events-auto">
+    <!-- Semi-transparent dark overlay letting the live top-down battle canvas show softly at ~22% visibility -->
+    <div class="absolute inset-0 bg-slate-950/78 backdrop-blur-[1px] pointer-events-none"></div>
+
+    <!-- Top Minimal Status Bar inside Focus Veil -->
+    <div class="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 py-4 text-slate-400 text-xs sm:text-sm">
+      <div class="flex items-center gap-3">
+        <span id="veil-realm-label" class="font-pixel text-[10px] sm:text-xs text-amber-300/80">REALM 01</span>
+        <span class="text-slate-600">•</span>
+        <span id="veil-mode-label" class="text-slate-300/80 font-medium">Wave Defense</span>
+        <span id="veil-coop-badge" class="hidden px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold">
+          1.5× Co-Op Resonance Active
+        </span>
+      </div>
+      <div class="flex items-center gap-4 text-slate-400/80">
+        <span>Slain This Raid: <strong id="veil-kills" class="text-slate-200">0</strong></span>
+        <span>Focus Power Banked: <strong id="veil-power" class="text-amber-300">0</strong></span>
+      </div>
+    </div>
+
+    <!-- Center Massive Distraction-Free Countdown -->
+    <div class="relative z-10 flex flex-col items-center justify-center text-center px-4 my-auto">
+      <p id="veil-status-sub" class="text-xs sm:text-sm uppercase tracking-[0.25em] text-slate-400 mb-3">
+        Silent Focus Veil Active
+      </p>
+      <div id="veil-timer-display" class="font-pixel text-5xl sm:text-7xl md:text-8xl text-slate-100 drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] tracking-wider">
+        25:00
+      </div>
+      <p id="veil-paused-banner" class="hidden mt-4 px-4 py-1.5 rounded-full bg-cyan-950/80 border border-cyan-400/50 text-cyan-200 text-xs sm:text-sm font-medium">
+        Chronos Hourglass Active — Timer Frozen Safely
+      </p>
+
+      <!-- Subtle Controls Below Timer -->
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <button id="btn-extend-15" class="pixel-btn px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-slate-600/70 text-slate-200 text-xs sm:text-sm font-semibold">
+          +15m Extend
+        </button>
+        <button id="btn-extend-30" class="pixel-btn px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-slate-600/70 text-slate-200 text-xs sm:text-sm font-semibold">
+          +30m Extend
+        </button>
+        <button id="btn-use-hourglass" class="pixel-btn px-4 py-2.5 rounded-xl bg-cyan-900/70 hover:bg-cyan-800/80 border border-cyan-500/60 text-cyan-100 text-xs sm:text-sm font-semibold flex items-center gap-2">
+          <span>⏳</span>
+          <span id="hourglass-btn-label">Pause (Hourglass: 1)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Retreat / End Early Option -->
+    <div class="relative z-10 flex items-center justify-between px-6 py-4 text-xs text-slate-500">
+      <span>Zero audio • Background combat running silently</span>
+      <button id="btn-abandon-timer" class="px-3 py-1.5 rounded-lg bg-rose-950/50 hover:bg-rose-900/70 border border-rose-800/50 text-rose-300/80 hover:text-rose-200 transition">
+        End Early (Retreat)
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PARTY SETUP & CHARACTER CREATION ==================== -->
+  <div id="setup-modal" class="fixed inset-0 z-40 bg-slate-950/95 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-2xl bg-slate-900 pixel-border rounded-2xl p-6 sm:p-8 my-auto">
+      <div class="text-center mb-6">
+        <p class="font-pixel text-[10px] sm:text-xs text-amber-400 mb-2">2-PLAYER REAL-TIME CO-OP STUDY RPG</p>
+        <h1 class="font-pixel text-lg sm:text-2xl text-white leading-relaxed">CHRONICLES OF FOCUS</h1>
+        <p class="text-slate-400 text-xs sm:text-sm mt-2">
+          Locked two-device campaign sync. Progress together or solo—closing your browser never erases your world.
+        </p>
+      </div>
+
+      <!-- Step 1: Party Passcode / Room Pairing -->
+      <div id="setup-step-party" class="space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+            <h2 class="font-semibold text-amber-300 text-sm mb-1">1. Enter Shared Party Passcode</h2>
+            <p class="text-xs text-slate-400 mb-3">
+              Use the exact same secret code on both your device and your sister's device (e.g., <code class="text-amber-200">SIBLINGS2027</code>).
+            </p>
+            <input id="input-party-code" type="text" maxlength="24" placeholder="e.g. REALM-2027"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-600 text-white font-mono uppercase tracking-wider text-sm focus:outline-none focus:border-amber-400" />
+          </div>
+
+          <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+            <h2 class="font-semibold text-indigo-300 text-sm mb-1">2. Select Your Device Slot</h2>
+            <p class="text-xs text-slate-400 mb-3">
+              Each sibling claims one permanent hero slot on their own device.
+            </p>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" data-slot="p1" class="slot-select-btn px-3 py-2.5 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-amber-200 font-semibold text-xs sm:text-sm">
+                Hero Slot 1
+              </button>
+              <button type="button" data-slot="p2" class="slot-select-btn px-3 py-2.5 rounded-xl border border-slate-600 bg-slate-900 text-slate-300 font-semibold text-xs sm:text-sm">
+                Hero Slot 2
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Character Customization Inside Lobby -->
+        <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="font-semibold text-white text-sm">Customize Your Hero</h3>
+              <p class="text-xs text-slate-400">If joining an existing party, your saved hero will load automatically.</p>
+            </div>
+            <canvas id="setup-preview-canvas" width="96" height="96" class="w-20 h-20 rounded-xl bg-slate-950 border border-slate-700 mx-auto sm:mx-0"></canvas>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Hero Name</label>
+              <input id="input-hero-name" type="text" maxlength="16" placeholder="Enter Name..."
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-600 text-white text-sm focus:outline-none focus:border-amber-400" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Skin Tone</label>
+              <div id="skin-picker" class="flex items-center gap-2 pt-1"></div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Hair / Cloak Accent</label>
+              <div id="hair-picker" class="flex items-center gap-2 pt-1"></div>
+            </div>
+          </div>
+
+          <!-- 4 Classes -->
+          <div>
+            <label class="block text-xs text-slate-400 mb-2">Choose Class (All classes deal damage + unique party perk)</label>
+            <div id="class-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+          <label class="text-xs text-indigo-300 hover:text-indigo-200 cursor-pointer underline">
+            Restore from .json Backup File
+            <input id="setup-import-file" type="file" accept=".json" class="hidden" />
+          </label>
+          <button id="btn-enter-world" class="w-full sm:w-auto pixel-btn px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-pixel text-xs">
+            ENTER REALM
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIRMATION / RETREAT DIALOG ==================== -->
+  <div id="confirm-modal" class="fixed inset-0 z-[70] hidden bg-slate-950/85 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 pixel-border rounded-2xl p-6 space-y-4">
+      <h3 id="confirm-title" class="font-pixel text-sm text-amber-300">Confirm Action</h3>
+      <p id="confirm-message" class="text-sm text-slate-300 leading-relaxed"></p>
+      <div class="flex justify-end gap-3 pt-2">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">
+          Cancel
+        </button>
+        <button id="confirm-ok" class="pixel-btn px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN GAME APPLICATION SHELL ==================== -->
+  <div id="app-shell" class="flex-1 flex flex-col max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-4 gap-3 sm:gap-4">
+
+    <!-- Top Header Bar -->
+    <header class="bg-slate-900/90 pixel-border rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center font-pixel text-amber-300 text-xs">
+          CF
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-pixel text-xs sm:text-sm text-white">CHRONICLES OF FOCUS</h1>
+            <span id="ng-plus-badge" class="hidden px-2 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 text-purple-300 font-pixel text-[9px]">
+              NG+1
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+            <span>Party: <strong id="header-party-code" class="text-amber-300 font-mono">---</strong></span>
+            <span>•</span>
+            <span id="sync-status-dot" class="inline-flex items-center gap-1 text-emerald-400">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Synced
+            </span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Shared Party HP & Personal Currency -->
+      <div class="flex flex-wrap items-center gap-3 sm:gap-5">
+        <!-- Party HP -->
+        <div class="min-w-[145px]">
+          <div class="flex justify-between text-[11px] font-semibold mb-1">
+            <span class="text-rose-300">Party HP</span>
+            <span id="header-hp-text" class="text-slate-200">500 / 500</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-700">
+            <div id="header-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-emerald-400 transition-all duration-300" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Aether Shards & Chronos Hourglasses -->
+        <div class="flex items-center gap-2 bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-1.5 text-xs">
+          <span title="Aether Shards (Earned by studying)" class="flex items-center gap-1 text-amber-300 font-bold">
+            <span>◆</span> <span id="header-shards">0</span>
+          </span>
+          <span class="text-slate-700">|</span>
+          <span title="Chronos Hourglasses (Safely pause an active timer)" class="flex items-center gap-1 text-cyan-300 font-bold">
+            <span>⏳</span> <span id="header-hourglasses">1</span>
+          </span>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <nav class="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+          <button data-tab="arena" class="nav-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950">
+            Battle &amp; Study
+          </button>
+          <button data-tab="map" class="nav-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">
+            World Map (13)
+          </button>
+          <button data-tab="shop" class="nav-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">
+            Armory Shop
+          </button>
+          <button data-tab="settings" class="nav-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">
+            Save &amp; Party
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Live Drop-In Co-Op Banner (Shown when partner is actively studying!) -->
+    <div id="partner-live-banner" class="hidden bg-gradient-to-r from-emerald-950 via-teal-900 to-emerald-950 border border-emerald-400/60 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="w-3 h-3 rounded-full bg-emerald-400 animate-ping"></span>
+        <div>
+          <p class="text-xs sm:text-sm font-bold text-emerald-200" id="partner-live-text">
+            Your partner is currently in a Study Raid!
+          </p>
+          <p class="text-xs text-emerald-300/80">
+            Start your timer now to trigger <strong>1.5× Co-Op Resonance</strong> damage &amp; shard drops!
+          </p>
+        </div>
+      </div>
+      <button id="btn-join-partner-raid" class="pixel-btn px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs">
+        Join Raid (1.5× Boost)
+      </button>
+    </div>
+
+    <!-- Camp Recovery Banner (Shown if Party HP reaches 0) -->
+    <div id="camp-recovery-banner" class="hidden bg-rose-950/90 border border-rose-500/60 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p class="text-xs sm:text-sm font-bold text-rose-200">Party Knocked Out — Resting at Sanctuary Camp</p>
+        <p class="text-xs text-rose-300/80">
+          Your gear, levels, and map progress are 100% safe! Complete a quick 15m Recovery Study Session or spend 30 Shards to restore HP.
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-camp-heal-shards" class="pixel-btn px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+          Heal with 30 ◆
+        </button>
+        <button id="btn-camp-recovery-session" class="pixel-btn px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
+          Start 15m Recovery Study
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 1: BATTLE ARENA & STUDY COMMAND ==================== -->
+    <main id="tab-arena" class="tab-panel grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
+
+      <!-- Left/Center Column (8 cols): Top-Down Pixel Arena + Study Launcher + Party Cards -->
+      <div class="lg:col-span-8 flex flex-col gap-4">
+
+        <!-- Realm & Objective Status Header -->
+        <div class="bg-slate-900/90 pixel-border rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="arena-realm-num" class="font-pixel text-[10px] px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-indigo-300">
+                  REALM 01 / 13
+                </span>
+                <span id="arena-theme-tag" class="text-xs text-slate-400 font-medium">High Fantasy Woods</span>
+                <span id="arena-gate-badge" class="hidden font-pixel text-[10px] px-2 py-0.5 rounded bg-purple-600/30 border border-purple-400 text-purple-200">
+                  DUNGEON GATE ACTIVE
+                </span>
+              </div>
+              <h2 id="arena-realm-title" class="font-pixel text-sm sm:text-base text-white mt-1.5">
+                Whispering Verdant Woods
+              </h2>
+            </div>
+
+            <!-- Phase Indicator -->
+            <div class="text-right">
+              <span id="arena-phase-pill" class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 border border-amber-400/50 text-amber-300">
+                PHASE 1: ENDLESS SWARM
+              </span>
+              <p id="arena-doom-text" class="text-[11px] text-slate-400 mt-1">
+                Boss Doom Clock: 48h safe
+              </p>
+            </div>
+          </div>
+
+          <!-- Wave Quota OR Boss HP Progress Bar -->
+          <div class="bg-slate-950 rounded-xl p-3 border border-slate-800">
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <span id="objective-label" class="font-bold text-slate-200">
+                Swarm Monsters Defeated: 0 / 350
+              </span>
+              <span id="objective-sublabel" class="text-amber-300 font-mono">
+                0% to Boss Unlock
+              </span>
+            </div>
+            <div class="w-full h-4 bg-slate-900 rounded-full overflow-hidden border border-slate-700 p-0.5">
+              <div id="objective-bar" class="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Down 16-Bit Pixel Art Battle Canvas Container -->
+        <!-- Note: During Focus Veil, this canvas wrapper elevates behind the full-screen timer! -->
+        <div id="battle-canvas-wrapper" class="relative w-full aspect-[16/9] min-h-[260px] max-h-[430px] rounded-2xl overflow-hidden pixel-border bg-slate-950">
+          <canvas id="battle-canvas" class="w-full h-full block"></canvas>
+
+          <!-- Floating Canvas Overlay: Current Enemy / Boss Name -->
+          <div class="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+            <div class="bg-slate-950/80 border border-slate-700/80 px-3 py-1 rounded-lg text-xs">
+              <span class="text-slate-400">Engaging: </span>
+              <strong id="canvas-enemy-name" class="text-amber-200">Moss Slime Swarm</strong>
+            </div>
+            <div id="canvas-gate-return" class="hidden pointer-events-auto">
+              <button id="btn-exit-gate" class="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-purple-400/50 text-purple-200 text-xs hover:bg-slate-800">
+                Return to Main Realm
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Study Raid Timer Launcher -->
+        <div class="bg-slate-900/90 pixel-border-gold rounded-2xl p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-pixel text-xs sm:text-sm text-amber-300">START STUDY RAID</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Activates the silent full-screen Focus Veil. Longer uninterrupted raids scale up damage &amp; Aether Shards!
+              </p>
+            </div>
+            <div class="text-xs text-slate-300 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
+              Your Study Today: <strong id="stat-today-mins" class="text-emerald-300">0m</strong>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <button data-mins="25" class="start-timer-btn pixel-btn py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-center">
+              <div class="font-pixel text-xs text-white">25m</div>
+              <div class="text-[11px] text-slate-400 mt-1">1.0× Power</div>
+            </button>
+            <button data-mins="50" class="start-timer-btn pixel-btn py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/50 text-center">
+              <div class="font-pixel text-xs text-amber-300">50m</div>
+              <div class="text-[11px] text-amber-200/80 mt-1">1.25× Power</div>
+            </button>
+            <button data-mins="90" class="start-timer-btn pixel-btn py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-purple-500/50 text-center">
+              <div class="font-pixel text-xs text-purple-300">90m</div>
+              <div class="text-[11px] text-purple-200/80 mt-1">1.5× Deep Raid</div>
+            </button>
+            <div class="col-span-2 flex items-center gap-2 bg-slate-950 p-2 rounded-xl border border-slate-800">
+              <input id="input-custom-mins" type="number" min="5" max="240" value="40"
+                class="w-20 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm font-bold text-center focus:outline-none focus:border-amber-400" />
+              <button id="btn-start-custom" class="flex-1 pixel-btn py-2.5 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+                Custom Raid
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Two-Player Party Roster Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="party-cards-container">
+          <!-- Populated dynamically for Hero 1 & Hero 2 -->
+        </div>
+      </div>
+
+      <!-- Right Column (4 cols): Study Task Log (Banked Ultimates) & Solo Leveling Dungeon Gates -->
+      <div class="lg:col-span-4 flex flex-col gap-4">
+
+        <!-- Study Tasks -> Banked Boss Ultimates -->
+        <div class="bg-slate-900/90 pixel-border rounded-2xl p-4 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-pixel text-xs text-amber-300">QUEST LOG &amp; ULTS</h3>
+              <p class="text-xs text-slate-400 mt-1">Check off real study tasks to bank Ultimate Charges (max 5).</p>
+            </div>
+            <div class="text-right">
+              <span class="text-[11px] text-slate-400 block">Banked Ults</span>
+              <span id="ult-charges-display" class="font-pixel text-sm text-amber-400">0 / 5</span>
+            </div>
+          </div>
+
+          <!-- Unleash Ultimate Button -->
+          <button id="btn-unleash-ult" disabled class="w-full pixel-btn py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-slate-950 font-pixel text-xs">
+            UNLEASH ULTIMATE ATTACK
+          </button>
+          <p id="ult-hint-text" class="text-[11px] text-slate-400 text-center">
+            Complete a study task below to charge your class Ultimate!
+          </p>
+
+          <!-- Add Study Task Form -->
+          <form id="task-form" class="flex gap-2 mt-1">
+            <input id="input-new-task" type="text" maxlength="60" placeholder="e.g. Bharatanatyam theory, Calc HW..."
+              class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-400" />
+            <button type="submit" class="pixel-btn px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs">
+              + Add
+            </button>
+          </form>
+
+          <!-- Active Task Checklist -->
+          <ul id="task-list" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+            <!-- Populated dynamically -->
+          </ul>
+        </div>
+
+        <!-- Solo Leveling Dimensional Dungeon Gates -->
+        <div class="bg-slate-900/90 pixel-border rounded-2xl p-4 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-pixel text-xs text-purple-300">DUNGEON GATES</h3>
+              <p class="text-xs text-slate-400 mt-1">Dimensional rifts spawn periodically for bonus loot &amp; Hourglasses.</p>
+            </div>
+            <button id="btn-scan-gate" class="px-2.5 py-1.5 rounded-lg bg-purple-950 hover:bg-purple-900 border border-purple-500/40 text-purple-200 text-[11px] font-semibold">
+              Scan Rift
+            </button>
+          </div>
+
+          <div id="dungeon-gates-list" class="space-y-2.5">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- ==================== TAB 2: EXPANSIVE 13-REALM WORLD MAP ==================== -->
+    <section id="tab-map" class="tab-panel hidden space-y-4">
+      <div class="bg-slate-900/90 pixel-border rounded-2xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-pixel text-sm sm:text-base text-amber-300">THE 13 REALMS OF FOCUS</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">
+              Clear each realm's monster swarm quota to unlock its multi-day Boss Raid. Defeating Realm 13 unlocks New Game+ Ascension!
+            </p>
+          </div>
+          <div class="text-xs bg-slate-950 px-3.5 py-2 rounded-xl border border-slate-800">
+            Total Party Kills: <strong id="map-total-kills" class="text-amber-300">0</strong> • Bosses Slain: <strong id="map-bosses-slain" class="text-emerald-300">0</strong>
+          </div>
+        </div>
+
+        <div id="world-map-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <!-- 13 Realms rendered dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ARMORY & COSMETIC OUTFIT SHOP ==================== -->
+    <section id="tab-shop" class="tab-panel hidden space-y-4">
+      <div class="bg-slate-900/90 pixel-border rounded-2xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-pixel text-sm sm:text-base text-amber-300">ROYAL ARMORY &amp; OUTFITTER</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">
+              Every weapon, armor set, hat, aura, and pixel companion visibly renders on your character sprite in battle!
+            </p>
+          </div>
+          <div class="flex items-center gap-3 bg-slate-950 px-4 py-2 rounded-xl border border-amber-500/40">
+            <span class="text-xs text-slate-400">Your Balance:</span>
+            <span class="font-pixel text-xs text-amber-300">◆ <span id="shop-balance">0</span></span>
+          </div>
+        </div>
+
+        <!-- Shop Category Filter -->
+        <div class="flex flex-wrap gap-2 mb-4" id="shop-category-bar">
+          <button data-cat="all" class="shop-cat-btn px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">All Gear</button>
+          <button data-cat="weapon" class="shop-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Weapons</button>
+          <button data-cat="armor" class="shop-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Armor &amp; Cloaks</button>
+          <button data-cat="headgear" class="shop-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Headgear</button>
+          <button data-cat="aura" class="shop-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Auras</button>
+          <button data-cat="pet" class="shop-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Pixel Pets</button>
+          <button data-cat="consumable" class="shop-cat-btn px-3 py-1.5 rounded-xl bg-cyan-900/60 border border-cyan-500/40 text-cyan-200 text-xs font-semibold">Chronos Hourglass</button>
+        </div>
+
+        <div id="shop-items-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <!-- Shop items rendered dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SAVE BACKUP, CLASS RESPEC & PARTY SETTINGS ==================== -->
+    <section id="tab-settings" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Backup & Save Protection -->
+        <div class="bg-slate-900/90 pixel-border rounded-2xl p-5 space-y-4">
+          <h2 class="font-pixel text-sm text-amber-300">CAMPAIGN SAVE &amp; BACKUP</h2>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Your campaign automatically syncs across both sibling devices in real time and saves locally. Download a JSON backup anytime for permanent safekeeping throughout 2027.
+          </p>
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-xs space-y-1.5">
+            <div>Active Party Passcode: <strong id="settings-party-code" class="text-amber-300 font-mono">---</strong></div>
+            <div>Your Device Slot: <strong id="settings-slot-label" class="text-indigo-300">Hero 1</strong></div>
+            <div>Cloud Sync Status: <strong id="settings-cloud-status" class="text-emerald-400">Connected</strong></div>
+          </div>
+          <div class="flex flex-wrap gap-3">
+            <button id="btn-export-json" class="pixel-btn px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
+              Export Backup (.json)
+            </button>
+            <label class="pixel-btn px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs cursor-pointer">
+              Import Backup (.json)
+              <input id="settings-import-file" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+          <hr class="border-slate-800" />
+          <div>
+            <button id="btn-switch-party" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">
+              Switch Party Passcode / Hero Slot
+            </button>
+          </div>
+        </div>
+
+        <!-- Hero Appearance & Class Re-Spec -->
+        <div class="bg-slate-900/90 pixel-border rounded-2xl p-5 space-y-4">
+          <h2 class="font-pixel text-sm text-indigo-300">HERO SHRINE (EDIT HERO)</h2>
+          <p class="text-xs text-slate-400">
+            Update your hero's name or switch between the 4 classes anytime without losing levels or gear.
+          </p>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Hero Name</label>
+              <input id="settings-hero-name" type="text" maxlength="16"
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Active Class</label>
+              <select id="settings-hero-class" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm">
+                <option value="knight">Vanguard Knight (Tank / -25% Incoming Damage)</option>
+                <option value="sorcerer">Arcane Sorcerer (High Burst / +20% 60m+ Raid Dmg)</option>
+                <option value="ranger">Strider Ranger (Rapid Volley / +20% Shards &amp; Loot)</option>
+                <option value="cleric">Battle Cleric (Holy Smite / +10% Party Heal on Session)</option>
+              </select>
+            </div>
+            <button id="btn-save-hero-edits" class="pixel-btn px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs">
+              Save Hero Changes
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ==================== FIREBASE & GAME ENGINE SCRIPT ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. MODULAR REALM REGISTRY (13 EXPANSIVE REALMS, 9 MONSTERS EACH)
+    // =========================================================================
+    const REALMS_DATA = [
+      {
+        id: 1,
+        name: "Whispering Verdant Woods",
+        theme: "Ancient Emerald Canopy",
+        palette: { ground: "#132a1c", tile: "#1b3b28", accent: "#4ade80" },
+        quota: 350,
+        monsters: [
+          { name: "Moss Slime", color: "#4ade80", shape: "slime" },
+          { name: "Timber Goblin", color: "#65a30d", shape: "goblin" },
+          { name: "Briar Wolf", color: "#78716c", shape: "beast" },
+          { name: "Spore Sapling", color: "#a3e635", shape: "slime" },
+          { name: "Thorn Stalker", color: "#15803d", shape: "goblin" },
+          { name: "Canopy Spider", color: "#365314", shape: "spider" },
+          { name: "Bramble Treant", color: "#713f12", shape: "golem" },
+          { name: "Fernsprite Imp", color: "#34d399", shape: "wraith" },
+          { name: "Elder Grove Boar", color: "#57534e", shape: "beast" }
+        ],
+        boss: {
+          name: "Thornroot Treant",
+          title: "Colossal Ancient Guardian",
+          maxHp: 2200,
+          color: "#22c55e",
+          accent: "#854d0e",
+          signature: "Bramble Cataclysm"
+        }
+      },
+      {
+        id: 2,
+        name: "Sunken Grand Library",
+        theme: "Flooded Arcane Archives",
+        palette: { ground: "#0f293a", tile: "#163b52", accent: "#38bdf8" },
+        quota: 450,
+        monsters: [
+          { name: "Ink Wraith", color: "#38bdf8", shape: "wraith" },
+          { name: "Tome Mimic", color: "#d97706", shape: "golem" },
+          { name: "Clockwork Crab", color: "#0284c7", shape: "spider" },
+          { name: "Abyssal Quillfish", color: "#7dd3fc", shape: "beast" },
+          { name: "Drowned Scribe", color: "#64748b", shape: "goblin" },
+          { name: "Scroll Serpent", color: "#0ea5e9", shape: "beast" },
+          { name: "Rune Jellyfish", color: "#818cf8", shape: "slime" },
+          { name: "Coral Sentinel", color: "#2dd4bf", shape: "golem" },
+          { name: "Pagebound Phantom", color: "#bae6fd", shape: "wraith" }
+        ],
+        boss: {
+          name: "Archivist Leviathan",
+          title: "Keeper of Forgotten Forbidden Scrolls",
+          maxHp: 3000,
+          color: "#0ea5e9",
+          accent: "#facc15",
+          signature: "Tidal Ink Erasure"
+        }
+      },
+      {
+        id: 3,
+        name: "Emberforge Caverns",
+        theme: "Subterranean Magma Foundry",
+        palette: { ground: "#2c110d", tile: "#3f1812", accent: "#fb923c" },
+        quota: 550,
+        monsters: [
+          { name: "Magma Imp", color: "#f97316", shape: "goblin" },
+          { name: "Basalt Golem", color: "#57534e", shape: "golem" },
+          { name: "Ash Wyvern", color: "#ef4444", shape: "beast" },
+          { name: "Cinder Slime", color: "#fb923c", shape: "slime" },
+          { name: "Smelter Dwarf Husk", color: "#b45309", shape: "goblin" },
+          { name: "Obsidian Arachnid", color: "#991b1b", shape: "spider" },
+          { name: "Pyre Elemental", color: "#facc15", shape: "wraith" },
+          { name: "Slag Hound", color: "#dc2626", shape: "beast" },
+          { name: "Anvil Automaton", color: "#78716c", shape: "golem" }
+        ],
+        boss: {
+          name: "Ignis, Molten Forgemaster",
+          title: "Infernal Wyrm of the Core",
+          maxHp: 4000,
+          color: "#f97316",
+          accent: "#fef08a",
+          signature: "Volcanic Anvil Slam"
+        }
+      },
+      {
+        id: 4,
+        name: "Mirage Sand Dunes",
+        theme: "Sun-Scorched Pyramid Wastes",
+        palette: { ground: "#362610", tile: "#4a3516", accent: "#fbbf24" },
+        quota: 650,
+        monsters: [
+          { name: "Dune Scarab", color: "#eab308", shape: "spider" },
+          { name: "Mummy Guardian", color: "#d6d3d1", shape: "goblin" },
+          { name: "Sandstorm Djinn", color: "#f59e0b", shape: "wraith" },
+          { name: "Sunbaked Scorpion", color: "#b45309", shape: "spider" },
+          { name: "Anubis Jackal", color: "#1e293b", shape: "beast" },
+          { name: "Sandstone Sphinxling", color: "#fcd34d", shape: "golem" },
+          { name: "Mirage Viper", color: "#84cc16", shape: "beast" },
+          { name: "Cursed Canopic Jar", color: "#ca8a04", shape: "slime" },
+          { name: "Obelisk Construct", color: "#a8a29e", shape: "golem" }
+        ],
+        boss: {
+          name: "Pharaoh Scarab-King",
+          title: "Sovereign of the Endless Sands",
+          maxHp: 5200,
+          color: "#eab308",
+          accent: "#38bdf8",
+          signature: "Solar Eclipse Swarm"
+        }
+      },
+      {
+        id: 5,
+        name: "Mycelium Biolume Abyss",
+        theme: "Neon Cavern Ecosystem",
+        palette: { ground: "#171333", tile: "#221b4a", accent: "#c084fc" },
+        quota: 750,
+        monsters: [
+          { name: "Glowcap Slime", color: "#c084fc", shape: "slime" },
+          { name: "Spore Shambler", color: "#2dd4bf", shape: "golem" },
+          { name: "Myconid Stalker", color: "#a855f7", shape: "goblin" },
+          { name: "Luminous Centipede", color: "#34d399", shape: "spider" },
+          { name: "Fungal Wisp", color: "#e879f9", shape: "wraith" },
+          { name: "Crystal Bat", color: "#818cf8", shape: "beast" },
+          { name: "Toxin Puffball", color: "#a3e635", shape: "slime" },
+          { name: "Deepwood Hulk", color: "#6d28d9", shape: "golem" },
+          { name: "Gloom Crawler", color: "#5eead4", shape: "beast" }
+        ],
+        boss: {
+          name: "Spore Empress",
+          title: "Matriarch of the Biolume Hive",
+          maxHp: 6600,
+          color: "#c084fc",
+          accent: "#2dd4bf",
+          signature: "Hallucinogenic Nova"
+        }
+      },
+      {
+        id: 6,
+        name: "Clockwork Brass Foundry",
+        theme: "Steampunk Gearwork Citadel",
+        palette: { ground: "#1f242d", tile: "#2b323e", accent: "#f59e0b" },
+        quota: 850,
+        monsters: [
+          { name: "Gearwork Gremlin", color: "#d97706", shape: "goblin" },
+          { name: "Brass Sentry", color: "#fbbf24", shape: "golem" },
+          { name: "Steam Piston Hound", color: "#94a3b8", shape: "beast" },
+          { name: "Springloaded Spider", color: "#b45309", shape: "spider" },
+          { name: "Oil Slick Blob", color: "#1e293b", shape: "slime" },
+          { name: "Tesla Coil Wisp", color: "#38bdf8", shape: "wraith" },
+          { name: "Copper Juggernaut", color: "#ea580c", shape: "golem" },
+          { name: "Pendulum Assassin", color: "#cbd5e1", shape: "goblin" },
+          { name: "Chrono Drone", color: "#facc15", shape: "wraith" }
+        ],
+        boss: {
+          name: "Chronos Automaton Prime",
+          title: "Grand Engine of Eternal Time",
+          maxHp: 8200,
+          color: "#f59e0b",
+          accent: "#38bdf8",
+          signature: "Overdrive Gear Crush"
+        }
+      },
+      {
+        id: 7,
+        name: "Shiganshina Ramparts",
+        theme: "Walled Frontier (AoT Inspired)",
+        palette: { ground: "#292524", tile: "#383330", accent: "#ef4444" },
+        quota: 1000,
+        monsters: [
+          { name: "3m Pure Titan", color: "#fca5a5", shape: "titan" },
+          { name: "5m Crawler Titan", color: "#f87171", shape: "beast" },
+          { name: "7m Abnormal Runner", color: "#ef4444", shape: "titan" },
+          { name: "10m Gluttonous Titan", color: "#dc2626", shape: "titan" },
+          { name: "12m Wall-Gazer Titan", color: "#fda4af", shape: "titan" },
+          { name: "Jaw-Class Titan", color: "#e11d48", shape: "beast" },
+          { name: "Cart-Class Titan", color: "#9ca3af", shape: "beast" },
+          { name: "Warhammer Construct", color: "#f8fafc", shape: "golem" },
+          { name: "15m Colossal Husk", color: "#b91c1c", shape: "titan" }
+        ],
+        boss: {
+          name: "Colossal Wall-Breaker Titan",
+          title: "60-Meter God of Destruction",
+          maxHp: 10500,
+          color: "#dc2626",
+          accent: "#fef08a",
+          signature: "Scorching Steam Shockwave"
+        }
+      },
+      {
+        id: 8,
+        name: "Frostbite Spire Citadel",
+        theme: "Eternal Glacial Fortress",
+        palette: { ground: "#0c2238", tile: "#12314f", accent: "#7dd3fc" },
+        quota: 1100,
+        monsters: [
+          { name: "Rime Skeleton", color: "#e0f2fe", shape: "goblin" },
+          { name: "Ice Stalker Wolf", color: "#38bdf8", shape: "beast" },
+          { name: "Frost Harpy", color: "#7dd3fc", shape: "wraith" },
+          { name: "Glacier Golem", color: "#0284c7", shape: "golem" },
+          { name: "Permafrost Slime", color: "#bae6fd", shape: "slime" },
+          { name: "Snowdrift Arachnid", color: "#93c5fd", shape: "spider" },
+          { name: "Blizzard Banshee", color: "#c7d2fe", shape: "wraith" },
+          { name: "Winter Yeti", color: "#f1f5f9", shape: "golem" },
+          { name: "Cryo Knight", color: "#0ea5e9", shape: "goblin" }
+        ],
+        boss: {
+          name: "Glacial Valkyrie Freya",
+          title: "Sovereign of the Northern Blizzard",
+          maxHp: 12500,
+          color: "#7dd3fc",
+          accent: "#e0e7ff",
+          signature: "Absolute Zero Lance"
+        }
+      },
+      {
+        id: 9,
+        name: "Thundercloud Sky-Archipelago",
+        theme: "Floating Storm Islands",
+        palette: { ground: "#1e1b4b", tile: "#2a2663", accent: "#facc15" },
+        quota: 1250,
+        monsters: [
+          { name: "Spark Wisp", color: "#fef08a", shape: "wraith" },
+          { name: "Gale Griffin", color: "#facc15", shape: "beast" },
+          { name: "Cumulus Elemental", color: "#cbd5e1", shape: "slime" },
+          { name: "Storm Crow", color: "#6366f1", shape: "beast" },
+          { name: "Volt Valkyrie", color: "#fde047", shape: "goblin" },
+          { name: "Thunderhead Golem", color: "#4f46e5", shape: "golem" },
+          { name: "Lightning Mantis", color: "#a3e635", shape: "spider" },
+          { name: "Tempest Djinn", color: "#38bdf8", shape: "wraith" },
+          { name: "Sky Pirate Raider", color: "#94a3b8", shape: "goblin" }
+        ],
+        boss: {
+          name: "Tempest Raijin Wyrm",
+          title: "Celestial Dragon of a Thousand Bolts",
+          maxHp: 15000,
+          color: "#facc15",
+          accent: "#818cf8",
+          signature: "Heavenly Thunder Judgment"
+        }
+      },
+      {
+        id: 10,
+        name: "Crimson Blood Catacombs",
+        theme: "Gothic Vampire Necropolis",
+        palette: { ground: "#240a14", tile: "#360f1e", accent: "#f43f5e" },
+        quota: 1400,
+        monsters: [
+          { name: "Blood Bat Swarm", color: "#f43f5e", shape: "beast" },
+          { name: "Vampire Thrall", color: "#fda4af", shape: "goblin" },
+          { name: "Crimson Slime", color: "#e11d48", shape: "slime" },
+          { name: "Gargoyle Sentinel", color: "#64748b", shape: "golem" },
+          { name: "Shadow Widow", color: "#9f1239", shape: "spider" },
+          { name: "Banshee Countess", color: "#fb7185", shape: "wraith" },
+          { name: "Flesh Abomination", color: "#be123c", shape: "golem" },
+          { name: "Dread Hound", color: "#881337", shape: "beast" },
+          { name: "Sanguine Duelist", color: "#fecdd3", shape: "goblin" }
+        ],
+        boss: {
+          name: "Nosferatu Sovereign",
+          title: "Immortal Lord of the Crimson Moon",
+          maxHp: 17800,
+          color: "#f43f5e",
+          accent: "#facc15",
+          signature: "Blood Moon Dominion"
+        }
+      },
+      {
+        id: 11,
+        name: "Shibuya Station Depths",
+        theme: "Cursed Midnight Metropolis (JJK Inspired)",
+        palette: { ground: "#18122b", tile: "#251c42", accent: "#a855f7" },
+        quota: 1600,
+        monsters: [
+          { name: "Fly Head Swarm", color: "#94a3b8", shape: "wraith" },
+          { name: "Transfigured Shade", color: "#c084fc", shape: "goblin" },
+          { name: "Grade-2 Cursed Spirit", color: "#7e22ce", shape: "beast" },
+          { name: "Finger Bearer Curse", color: "#f97316", shape: "titan" },
+          { name: "Grasshopper Curse", color: "#4ade80", shape: "spider" },
+          { name: "Subway Tunnel Curse", color: "#6366f1", shape: "slime" },
+          { name: "Shikigami Chimera", color: "#38bdf8", shape: "beast" },
+          { name: "Grade-1 Womb Curse", color: "#e879f9", shape: "golem" },
+          { name: "Special-Grade Specter", color: "#ef4444", shape: "wraith" }
+        ],
+        boss: {
+          name: "Disaster Curse of the Abyss",
+          title: "Special-Grade Domain Manifestation",
+          maxHp: 21000,
+          color: "#a855f7",
+          accent: "#f97316",
+          signature: "Domain Expansion: Horizon of Captivating Skandha"
+        }
+      },
+      {
+        id: 12,
+        name: "Dragonbone Badlands",
+        theme: "Ancient Wyrm Graveyard",
+        palette: { ground: "#261c16", tile: "#362820", accent: "#fb923c" },
+        quota: 1800,
+        monsters: [
+          { name: "Bone Wyrmling", color: "#e7e5e4", shape: "beast" },
+          { name: "Ash Necromancer", color: "#a855f7", shape: "goblin" },
+          { name: "Fossil Golem", color: "#d6d3d1", shape: "golem" },
+          { name: "Soulfire Wisp", color: "#2dd4bf", shape: "wraith" },
+          { name: "Tar Pit Ooze", color: "#1c1917", shape: "slime" },
+          { name: "Ribcage Spider", color: "#f5f5f4", shape: "spider" },
+          { name: "Cursed Dragonkin", color: "#ea580c", shape: "goblin" },
+          { name: "Dread Basilisk", color: "#84cc16", shape: "beast" },
+          { name: "Tomb Colossus", color: "#a8a29e", shape: "golem" }
+        ],
+        boss: {
+          name: "Elder Wyvern Necrolord",
+          title: "Undead Monarch of the First Dragons",
+          maxHp: 25000,
+          color: "#e7e5e4",
+          accent: "#2dd4bf",
+          signature: "Soulfire Apocalypse Breath"
+        }
+      },
+      {
+        id: 13,
+        name: "Astral Void Observatory",
+        theme: "Cosmic Star-End Citadel",
+        palette: { ground: "#090a1a", tile: "#111433", accent: "#38bdf8" },
+        quota: 2000,
+        monsters: [
+          { name: "Voidling Stargazer", color: "#818cf8", shape: "wraith" },
+          { name: "Nebula Slime", color: "#e879f9", shape: "slime" },
+          { name: "Cosmic Sentinel", color: "#38bdf8", shape: "golem" },
+          { name: "Gravity Weaver", color: "#c084fc", shape: "spider" },
+          { name: "Starlight Hound", color: "#fde047", shape: "beast" },
+          { name: "Astral Templar", color: "#bae6fd", shape: "goblin" },
+          { name: "Dark Matter Husk", color: "#4f46e5", shape: "titan" },
+          { name: "Comet Wyvern", color: "#fb923c", shape: "beast" },
+          { name: "Singularity Core", color: "#f43f5e", shape: "wraith" }
+        ],
+        boss: {
+          name: "Eclipse Sovereign",
+          title: "Architect of the Astral Convergence",
+          maxHp: 30000,
+          color: "#38bdf8",
+          accent: "#facc15",
+          signature: "Supernova Reality Collapse"
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 2. CLASSES & ARMORY SHOP CATALOG
+    // =========================================================================
+    const CLASSES = {
+      knight: {
+        id: "knight",
+        name: "Vanguard Knight",
+        role: "Melee Tank & Guardian",
+        desc: "Heavy sword cleaves. Reduces all incoming boss/retreat damage by 25% for both players.",
+        ultName: "Aegis Cataclysm",
+        color: "#f59e0b"
+      },
+      sorcerer: {
+        id: "sorcerer",
+        name: "Arcane Sorcerer",
+        role: "High-Burst Spellcaster",
+        desc: "Fires arcane bolts. Study sessions 60m+ deal +20% bonus spell damage.",
+        ultName: "Meteor Singularity",
+        color: "#a855f7"
+      },
+      ranger: {
+        id: "ranger",
+        name: "Strider Ranger",
+        role: "Rapid Archer & Scout",
+        desc: "Fires multi-arrow volleys. Increases Aether Shard drops by +20% and boosts Hourglass loot odds.",
+        ultName: "Tempest Arrow Rain",
+        color: "#10b981"
+      },
+      cleric: {
+        id: "cleric",
+        name: "Battle Cleric",
+        role: "Holy Paladin & Healer",
+        desc: "Radiant smite beams. Restores +10% Party HP whenever either player finishes a study session.",
+        ultName: "Divine Solar Nova",
+        color: "#38bdf8"
+      }
+    };
+
+    const SKIN_TONES = ["#fde68a", "#f5cba7", "#d4a373", "#a97142", "#6f4518"];
+    const HAIR_COLORS = ["#1e293b", "#7c2d12", "#d97706", "#dc2626", "#2563eb", "#7e22ce", "#e2e8f0"];
+
+    const SHOP_ITEMS = [
+      // Consumable
+      { id: "chronos_hourglass", name: "Chronos Hourglass", category: "consumable", cost: 45, power: 0, color: "#22d3ee", desc: "Rare item: Safely pause/freeze an active study timer for dinner or breaks without losing streak or HP (Max 3 held)." },
+      // Weapons
+      { id: "wpn_iron", name: "Knight's Steel Blade", category: "weapon", cost: 0, power: 1, color: "#cbd5e1", desc: "Reliable starter armament." },
+      { id: "wpn_emerald", name: "Verdant Whisper Bow/Blade", category: "weapon", cost: 60, power: 1.2, color: "#4ade80", desc: "+20% Base Study Attack Power." },
+      { id: "wpn_inferno", name: "Ignis Dragonfire Edge", category: "weapon", cost: 140, power: 1.45, color: "#f97316", desc: "+45% Base Study Attack Power with blazing pixel trails." },
+      { id: "wpn_survey", name: "Ultrahard Twin Blades", category: "weapon", cost: 260, power: 1.75, color: "#38bdf8", desc: "Shiganshina-forged steel. +75% Base Attack Power." },
+      { id: "wpn_cursed", name: "Black Flash Cursed Relic", category: "weapon", cost: 420, power: 2.1, color: "#a855f7", desc: "Infused with Shibuya cursed energy. +110% Base Attack Power." },
+      { id: "wpn_astral", name: "Starlight Excalibur", category: "weapon", cost: 650, power: 2.5, color: "#facc15", desc: "Cosmic endgame weapon. +150% Base Attack Power." },
+      // Armor & Cloaks
+      { id: "arm_tunic", name: "Traveler's Tunic", category: "armor", cost: 0, power: 0, color: "#475569", desc: "Simple adventurer attire." },
+      { id: "arm_scout", name: "Wings of Freedom Cloak", category: "armor", cost: 90, power: 10, color: "#15803d", desc: "Iconic emerald survey cloak. +10% Max Party HP." },
+      { id: "arm_sorcerer", name: "Jujutsu High Uniform", category: "armor", cost: 180, power: 20, color: "#1e1b4b", desc: "Dark cursed-energy resistant coat. +20% Max Party HP." },
+      { id: "arm_paladin", name: "Sunforged Plate Armor", category: "armor", cost: 320, power: 35, color: "#eab308", desc: "Gleaming golden armor. +35% Max Party HP." },
+      { id: "arm_monarch", name: "Shadow Monarch Mantle", category: "armor", cost: 520, power: 50, color: "#7e22ce", desc: "Sovereign dark-violet battle mantle. +50% Max Party HP." },
+      // Headgear
+      { id: "hat_none", name: "No Headgear", category: "headgear", cost: 0, power: 0, color: "transparent", desc: "Show off your hero's hairstyle." },
+      { id: "hat_wizard", name: "Astral Archmage Hat", category: "headgear", cost: 75, power: 5, color: "#6366f1", desc: "Classic pointed wizard hat with gold trim." },
+      { id: "hat_blindfold", name: "Six-Eyes Blindfold", category: "headgear", cost: 160, power: 10, color: "#0f172a", desc: "Sleek black blindfold worn by the strongest sorcerer." },
+      { id: "hat_crown", name: "Sovereign Gold Crown", category: "headgear", cost: 300, power: 15, color: "#facc15", desc: "Royal pixel crown of realm conquerors." },
+      // Auras
+      { id: "aura_none", name: "No Aura", category: "aura", cost: 0, power: 0, color: "transparent", desc: "Standard combat stance." },
+      { id: "aura_cursed", name: "Violet Cursed Energy", category: "aura", cost: 150, power: 10, color: "#a855f7", desc: "Crackling dark-purple flames around your sprite." },
+      { id: "aura_golden", name: "Super Saiyan / Solar Halo", category: "aura", cost: 280, power: 15, color: "#facc15", desc: "Radiant golden pixel aura pulsing beneath your feet." },
+      { id: "aura_shadow", name: "Shadow Monarch Mist", category: "aura", cost: 450, power: 20, color: "#38bdf8", desc: "Abyssal blue-black shadow aura." },
+      // Pixel Pets
+      { id: "pet_none", name: "No Companion", category: "pet", cost: 0, power: 0, color: "transparent", desc: "Travel without a pet." },
+      { id: "pet_slime", name: "Mini Moss Slime", category: "pet", cost: 80, power: 5, color: "#4ade80", desc: "Bounces happily beside your hero in battle." },
+      { id: "pet_owl", name: "Scholar's Snowy Owl", category: "pet", cost: 150, power: 10, color: "#f8fafc", desc: "Hovers over your shoulder during study raids." },
+      { id: "pet_wolf", name: "Divine Shadow Wolf", category: "pet", cost: 260, power: 15, color: "#334155", desc: "Loyal black shikigami hound companion." },
+      { id: "pet_dragon", name: "Baby Ember Drake", category: "pet", cost: 400, power: 20, color: "#f97316", desc: "Tiny fire-breathing pixel dragon." }
+    ];
+
+    // =========================================================================
+    // 3. FIREBASE & PERSISTENT STATE ARCHITECTURE
+    // =========================================================================
+    const LOCAL_SESSION_KEY = "cof_active_session_v1";
+    const LOCAL_WORLD_PREFIX = "cof_world_backup_";
+
+    let db = null;
+    let auth = null;
+    let firebaseReady = false;
+    let unsubscribeSnapshot = null;
+
+    const appId = typeof __app_id !== "undefined" ? __app_id : "chronicles-of-focus-2027";
+    if (typeof __firebase_config !== "undefined" && __firebase_config) {
+      try {
+        const fbConfig = JSON.parse(__firebase_config);
+        const fbApp = initializeApp(fbConfig);
+        auth = getAuth(fbApp);
+        db = getFirestore(fbApp);
+        firebaseReady = true;
+      } catch (e) {
+        console.warn("Firebase config unavailable, running in local persistence mode.", e);
+      }
+    }
+
+    // Active local session info (remembered across tab closes)
+    let session = {
+      partyCode: "",
+      slot: "p1" // "p1" or "p2"
+    };
+
+    // Default Player Factory
+    function createDefaultHero(slot, name = "", heroClass = "knight", skin = SKIN_TONES[1], hair = HAIR_COLORS[0]) {
+      return {
+        claimed: Boolean(name),
+        name: name || (slot === "p1" ? "Hero 1" : "Hero 2"),
+        heroClass,
+        skin,
+        hair,
+        level: 1,
+        xp: 0,
+        shards: 50,
+        hourglasses: 1,
+        ultCharges: 0,
+        todayMins: 0,
+        totalMins: 0,
+        lastStudyDate: new Date().toDateString(),
+        activeRaid: null, // { endTime, durationMins, isPaused, remainingSecsWhenPaused, targetMode }
+        tasks: [
+          { id: "t1", text: "Complete 30m focused study block", done: false },
+          { id: "t2", text: "Review notes / practice session", done: false }
+        ],
+        inventory: ["wpn_iron", "arm_tunic", "hat_none", "aura_none", "pet_none"],
+        equipped: {
+          weapon: "wpn_iron",
+          armor: "arm_tunic",
+          headgear: "hat_none",
+          aura: "aura_none",
+          pet: "pet_none"
+        }
+      };
+    }
+
+    // Default Shared Campaign World Factory
+    function createDefaultWorld(partyCode) {
+      return {
+        partyCode,
+        ngPlus: 0,
+        currentRealmId: 1,
+        unlockedRealmId: 1,
+        realmWaveKills: 0,
+        bossActive: false,
+        bossCurrentHp: REALMS_DATA[0].boss.maxHp,
+        partyHp: 500,
+        partyMaxHp: 500,
+        totalKills: 0,
+        bossesSlain: 0,
+        lastActivityTimestamp: Date.now(),
+        activeGateId: null, // null if fighting main realm, or gate.id if inside a Dungeon Gate
+        dungeonGates: [
+          spawnRandomDungeonGate(1)
+        ],
+        p1: createDefaultHero("p1"),
+        p2: createDefaultHero("p2")
+      };
+    }
+
+    function spawnRandomDungeonGate(realmId) {
+      const ranks = [
+        { rank: "E-Rank", title: "Goblin Rift", quota: 120, bossName: "Steel-Fang Hobgoblin", bossHp: 1200, rewardShards: 65, color: "#4ade80" },
+        { rank: "D-Rank", title: "Sunken Crypt Gate", quota: 180, bossName: "Wight Knight Commander", bossHp: 2000, rewardShards: 100, color: "#38bdf8" },
+        { rank: "C-Rank", title: "Cursed Subway Rift", quota: 250, bossName: "Grade-1 Finger Bearer", bossHp: 3200, rewardShards: 150, color: "#c084fc" },
+        { rank: "B-Rank", title: "Titan Forest Gate", quota: 340, bossName: "14m Berserk Abnormal", bossHp: 4600, rewardShards: 220, color: "#f97316" },
+        { rank: "S-Rank", title: "Red Gate: Shadow Throne", quota: 450, bossName: "Blood-Red Commander Igris", bossHp: 6800, rewardShards: 350, color: "#f43f5e" }
+      ];
+      const maxIdx = Math.min(ranks.length - 1, Math.floor(realmId / 3) + 1);
+      const chosen = ranks[Math.floor(Math.random() * (maxIdx + 1))];
+      return {
+        id: "gate_" + Date.now() + "_" + Math.floor(Math.random() * 999),
+        rank: chosen.rank,
+        title: chosen.title,
+        color: chosen.color,
+        quota: chosen.quota,
+        kills: 0,
+        bossName: chosen.bossName,
+        bossHp: chosen.bossHp,
+        bossMaxHp: chosen.bossHp,
+        rewardShards: chosen.rewardShards,
+        expiresAt: Date.now() + 48 * 3600 * 1000
+      };
+    }
+
+    let worldState = createDefaultWorld("DEMO");
+
+    // Local runtime state for active timer & canvas entities
+    let localTimer = {
+      running: false,
+      paused: false,
+      totalSeconds: 1500,
+      remainingSeconds: 1500,
+      raidKills: 0,
+      bankedFocusPower: 0,
+      tickAccumulator: 0
+    };
+
+    // =========================================================================
+    // 4. UI HELPERS & TOAST NOTIFICATIONS (ZERO ALERT() USAGE)
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const styles = {
+        info: "bg-slate-900 border-slate-600 text-slate-100",
+        success: "bg-emerald-950 border-emerald-400 text-emerald-100",
+        gold: "bg-amber-950 border-amber-400 text-amber-100",
+        danger: "bg-rose-950 border-rose-400 text-rose-100"
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium shadow-xl transition-all duration-300 ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateY(-8px)";
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function showConfirm(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("confirm-modal");
+        document.getElementById("confirm-title").textContent = title;
+        document.getElementById("confirm-message").textContent = message;
+        modal.classList.remove("hidden");
+
+        const cleanup = (result) => {
+          modal.classList.add("hidden");
+          document.getElementById("confirm-ok").onclick = null;
+          document.getElementById("confirm-cancel").onclick = null;
+          resolve(result);
+        };
+        document.getElementById("confirm-ok").onclick = () => cleanup(true);
+        document.getElementById("confirm-cancel").onclick = () => cleanup(false);
+      });
+    }
+
+    // =========================================================================
+    // 5. PERSISTENCE ENGINE (FIRESTORE + LOCALSTORAGE BACKUP)
+    // =========================================================================
+    function saveLocalBackup() {
+      if (!session.partyCode) return;
+      try {
+        localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(session));
+        localStorage.setItem(LOCAL_WORLD_PREFIX + session.partyCode, JSON.stringify(worldState));
+      } catch (e) {
+        console.warn("Local backup storage warning:", e);
+      }
+    }
+
+    async function persistWorldState() {
+      worldState.lastActivityTimestamp = Date.now();
+      saveLocalBackup();
+
+      if (firebaseReady && db && auth?.currentUser && session.partyCode) {
+        try {
+          const docRef = doc(db, "artifacts", appId, "public", "data", "chronicles_parties", session.partyCode);
+          await setDoc(docRef, worldState, { merge: true });
+          updateSyncIndicator(true);
+        } catch (err) {
+          console.error("Firestore sync error:", err);
+          updateSyncIndicator(false);
+        }
+      }
+    }
+
+    function updateSyncIndicator(online) {
+      const el = document.getElementById("sync-status-dot");
+      const settingsEl = document.getElementById("settings-cloud-status");
+      if (online && firebaseReady) {
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Live Synced`;
+        el.className = "inline-flex items-center gap-1 text-emerald-400";
+        if (settingsEl) settingsEl.textContent = "Live Cloud & Local Sync Active";
+      } else {
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Local Auto-Save`;
+        el.className = "inline-flex items-center gap-1 text-amber-300";
+        if (settingsEl) settingsEl.textContent = "Local Auto-Save Active (Export JSON anytime)";
+      }
+    }
+
+    async function connectToParty(partyCode, slot, heroOverride = null) {
+      const cleanCode = partyCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+      if (!cleanCode) {
+        showToast("Please enter a valid Party Passcode.", "danger");
+        return;
+      }
+      session.partyCode = cleanCode;
+      session.slot = slot;
+
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+
+      // Load local fallback first
+      const cachedRaw = localStorage.getItem(LOCAL_WORLD_PREFIX + cleanCode);
+      if (cachedRaw) {
+        try {
+          worldState = JSON.parse(cachedRaw);
+        } catch (e) {}
+      } else {
+        worldState = createDefaultWorld(cleanCode);
+      }
+
+      if (firebaseReady && db && auth) {
+        try {
+          if (!auth.currentUser) {
+            if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(auth);
+            }
+          }
+          const docRef = doc(db, "artifacts", appId, "public", "data", "chronicles_parties", cleanCode);
+          const snap = await getDoc(docRef);
+          if (snap.exists()) {
+            worldState = { ...createDefaultWorld(cleanCode), ...snap.data() };
+          } else {
+            await setDoc(docRef, worldState);
+          }
+
+          // Subscribe to real-time updates from sister's device
+          unsubscribeSnapshot = onSnapshot(
+            docRef,
+            (snapshot) => {
+              if (snapshot.exists()) {
+                const incoming = snapshot.data();
+                // Preserve local active timer countdown smoothly while syncing world & partner state
+                worldState = { ...worldState, ...incoming };
+                saveLocalBackup();
+                renderAllUI();
+              }
+            },
+            (error) => {
+              console.error("Snapshot listener error:", error);
+              updateSyncIndicator(false);
+            }
+          );
+          updateSyncIndicator(true);
+        } catch (err) {
+          console.error("Party connection fallback to local:", err);
+          updateSyncIndicator(false);
+        }
+      } else {
+        updateSyncIndicator(false);
+      }
+
+      // Apply character customization if new or explicitly updated
+      if (heroOverride) {
+        const existingHero = worldState[slot] || createDefaultHero(slot);
+        worldState[slot] = {
+          ...existingHero,
+          claimed: true,
+          name: heroOverride.name || existingHero.name,
+          heroClass: heroOverride.heroClass || existingHero.heroClass,
+          skin: heroOverride.skin || existingHero.skin,
+          hair: heroOverride.hair || existingHero.hair
+        };
+      }
+
+      checkDailyResetAndDoomClock();
+      await persistWorldState();
+      document.getElementById("setup-modal").classList.add("hidden");
+      renderAllUI();
+      showToast(`Connected to Party ${cleanCode} as ${worldState[slot].name}!`, "success");
+    }
+
+    function checkDailyResetAndDoomClock() {
+      const today = new Date().toDateString();
+      ["p1", "p2"].forEach((s) => {
+        if (worldState[s] && worldState[s].lastStudyDate !== today) {
+          worldState[s].todayMins = 0;
+          worldState[s].lastStudyDate = today;
+        }
+      });
+
+      // Check Boss Doom Clock (if Boss is active and 48h+ passed with zero study activity)
+      const hoursIdle = (Date.now() - (worldState.lastActivityTimestamp || Date.now())) / (1000 * 3600);
+      if (worldState.bossActive && hoursIdle >= 48 && worldState.partyHp > 0) {
+        const hits = Math.min(3, Math.floor(hoursIdle / 48));
+        const hasKnight = worldState.p1.heroClass === "knight" || worldState.p2.heroClass === "knight";
+        const dmgPerHit = hasKnight ? 60 : 80;
+        worldState.partyHp = Math.max(0, worldState.partyHp - hits * dmgPerHit);
+        showToast(`The Realm Boss struck while the party was away for ${Math.floor(hoursIdle)}h!`, "danger");
+      }
+
+      // Clean expired dungeon gates & keep at least 1 active
+      worldState.dungeonGates = (worldState.dungeonGates || []).filter((g) => g.expiresAt > Date.now());
+      if (worldState.dungeonGates.length === 0) {
+        worldState.dungeonGates.push(spawnRandomDungeonGate(worldState.currentRealmId));
+      }
+    }
+
+    // =========================================================================
+    // 6. GAMEPLAY CALCULATIONS (REALMS, DAMAGE, ULTS, DUNGEON GATES)
+    // =========================================================================
+    function getCurrentRealm() {
+      return REALMS_DATA.find((r) => r.id === worldState.currentRealmId) || REALMS_DATA[0];
+    }
+
+    function getNgMultiplier() {
+      return 1 + (worldState.ngPlus || 0) * 0.65;
+    }
+
+    function getScaledQuota(realm) {
+      return Math.round(realm.quota * getNgMultiplier());
+    }
+
+    function getScaledBossMaxHp(realm) {
+      return Math.round(realm.boss.maxHp * getNgMultiplier());
+    }
+
+    function getHeroWeaponPower(hero) {
+      const wpn = SHOP_ITEMS.find((i) => i.id === hero.equipped.weapon);
+      return wpn ? wpn.power : 1;
+    }
+
+    function recalcPartyMaxHp() {
+      let bonusPct = 0;
+      ["p1", "p2"].forEach((s) => {
+        const h = worldState[s];
+        if (!h) return;
+        const arm = SHOP_ITEMS.find((i) => i.id === h.equipped.armor);
+        const hat = SHOP_ITEMS.find((i) => i.id === h.equipped.headgear);
+        if (arm) bonusPct += arm.power;
+        if (hat) bonusPct += hat.power;
+      });
+      const baseHp = 500 + (worldState.p1.level + worldState.p2.level - 2) * 25;
+      const newMax = Math.round(baseHp * (1 + bonusPct / 100));
+      const diff = newMax - worldState.partyMaxHp;
+      worldState.partyMaxHp = newMax;
+      if (diff > 0) {
+        worldState.partyHp = Math.min(worldState.partyMaxHp, worldState.partyHp + diff);
+      }
+    }
+
+    function isPartnerCurrentlyStudying() {
+      const partnerSlot = session.slot === "p1" ? "p2" : "p1";
+      const partner = worldState[partnerSlot];
+      if (!partner || !partner.activeRaid) return false;
+      return partner.activeRaid.endTime > Date.now() && !partner.activeRaid.isPaused;
+    }
+
+    // =========================================================================
+    // 7. STUDY RAID TIMER & FOCUS VEIL LOGIC
+    // =========================================================================
+    let timerInterval = null;
+
+    function startStudySession(minutes, forceMode = null) {
+      if (worldState.partyHp <= 0 && forceMode !== "recovery") {
+        showToast("Party HP is 0! Use Camp Recovery (15m study) or heal with Shards first.", "danger");
+        return;
+      }
+      const totalSecs = Math.max(60, Math.round(minutes * 60));
+      localTimer.running = true;
+      localTimer.paused = false;
+      localTimer.totalSeconds = totalSecs;
+      localTimer.remainingSeconds = totalSecs;
+      localTimer.raidKills = 0;
+      localTimer.bankedFocusPower = 0;
+      localTimer.tickAccumulator = 0;
+      localTimer.mode = forceMode || "combat";
+
+      const me = worldState[session.slot];
+      me.activeRaid = {
+        endTime: Date.now() + totalSecs * 1000,
+        durationMins: minutes,
+        isPaused: false,
+        remainingSecsWhenPaused: totalSecs
+      };
+      persistWorldState();
+
+      // Elevate Battle Canvas into Full-Screen Focus Veil
+      enterFocusVeilUI();
+
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(onTimerSecondTick, 1000);
+      updateFocusVeilDisplay();
+    }
+
+    function enterFocusVeilUI() {
+      const veil = document.getElementById("focus-veil");
+      const canvasWrapper = document.getElementById("battle-canvas-wrapper");
+      veil.classList.remove("hidden");
+      veil.classList.add("flex");
+
+      // Move canvas behind the Focus Veil seamlessly
+      canvasWrapper.classList.remove("relative", "aspect-[16/9]", "min-h-[260px]", "max-h-[430px]", "rounded-2xl", "pixel-border");
+      canvasWrapper.classList.add("fixed", "inset-0", "z-[45]", "pointer-events-none");
+      resizeBattleCanvas();
+    }
+
+    function exitFocusVeilUI() {
+      const veil = document.getElementById("focus-veil");
+      const canvasWrapper = document.getElementById("battle-canvas-wrapper");
+      veil.classList.add("hidden");
+      veil.classList.remove("flex");
+
+      // Restore canvas back into the main dashboard
+      canvasWrapper.classList.remove("fixed", "inset-0", "z-[45]", "pointer-events-none");
+      canvasWrapper.classList.add("relative", "aspect-[16/9]", "min-h-[260px]", "max-h-[430px]", "rounded-2xl", "pixel-border");
+      resizeBattleCanvas();
+    }
+
+    function onTimerSecondTick() {
+      if (!localTimer.running || localTimer.paused) return;
+
+      localTimer.remainingSeconds -= 1;
+      localTimer.tickAccumulator += 1;
+
+      // Every 10 seconds of studying, heroes cleave through incoming swarm waves & bank Focus Power
+      if (localTimer.tickAccumulator >= 10) {
+        localTimer.tickAccumulator = 0;
+        applyTenSecondStudyTick();
+      }
+
+      updateFocusVeilDisplay();
+
+      if (localTimer.remainingSeconds <= 0) {
+        completeStudySession();
+      }
+    }
+
+    function applyTenSecondStudyTick() {
+      const me = worldState[session.slot];
+      const wpnMult = getHeroWeaponPower(me);
+      const durationMins = localTimer.totalSeconds / 60;
+      const depthMult = durationMins >= 90 ? 1.5 : durationMins >= 45 ? 1.25 : 1.0;
+      const coopMult = isPartnerCurrentlyStudying() ? 1.5 : 1.0;
+      const sorcererBonus = me.heroClass === "sorcerer" && durationMins >= 60 ? 1.2 : 1.0;
+
+      const tickPower = 12 * wpnMult * depthMult * coopMult * sorcererBonus;
+      localTimer.bankedFocusPower += Math.round(tickPower);
+
+      // In Wave Phase (or inside a Dungeon Gate), mow down ~2 to 5 monsters every 10 seconds!
+      const mobsKilled = Math.max(1, Math.round((1.8 * wpnMult * depthMult * coopMult)));
+      localTimer.raidKills += mobsKilled;
+      worldState.totalKills += mobsKilled;
+
+      const activeGate = getActiveGate();
+      if (activeGate) {
+        activeGate.kills = Math.min(activeGate.quota, activeGate.kills + mobsKilled);
+      } else if (!worldState.bossActive) {
+        const realm = getCurrentRealm();
+        const quota = getScaledQuota(realm);
+        worldState.realmWaveKills = Math.min(quota, worldState.realmWaveKills + mobsKilled);
+        if (worldState.realmWaveKills >= quota) {
+          worldState.bossActive = true;
+          worldState.bossCurrentHp = getScaledBossMaxHp(realm);
+          spawnVisualSlashEffect("#facc15", true);
+        }
+      }
+
+      // Trigger visual attack slash on background canvas
+      spawnVisualSlashEffect(CLASSES[me.heroClass].color, false);
+    }
+
+    async function completeStudySession() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      localTimer.running = false;
+
+      const me = worldState[session.slot];
+      me.activeRaid = null;
+
+      const studiedMins = Math.round(localTimer.totalSeconds / 60);
+      me.todayMins += studiedMins;
+      me.totalMins += studiedMins;
+
+      // Calculate final rewards
+      const depthMult = studiedMins >= 90 ? 1.5 : studiedMins >= 45 ? 1.25 : 1.0;
+      const coopMult = isPartnerCurrentlyStudying() ? 1.5 : 1.0;
+      const rangerBonus = me.heroClass === "ranger" ? 1.2 : 1.0;
+
+      const earnedShards = Math.max(5, Math.round((studiedMins * 0.45) * depthMult * coopMult * rangerBonus));
+      const earnedXp = Math.round(studiedMins * 10 * depthMult);
+
+      me.shards += earnedShards;
+      me.xp += earnedXp;
+      while (me.xp >= me.level * 250) {
+        me.xp -= me.level * 250;
+        me.level += 1;
+        recalcPartyMaxHp();
+      }
+
+      // Rare Chronos Hourglass drop chance (15% base, 25% for Strider Ranger on 45m+ raids)
+      const dropChance = me.heroClass === "ranger" ? 0.25 : 0.14;
+      let foundHourglass = false;
+      if (studiedMins >= 25 && me.hourglasses < 3 && Math.random() < dropChance) {
+        me.hourglasses += 1;
+        foundHourglass = true;
+      }
+
+      // Cleric Passive Heal
+      if (me.heroClass === "cleric" && worldState.partyHp > 0) {
+        worldState.partyHp = Math.min(worldState.partyMaxHp, worldState.partyHp + Math.round(worldState.partyMaxHp * 0.1));
+      }
+
+      // Camp Recovery Mode
+      if (localTimer.mode === "recovery") {
+        worldState.partyHp = Math.round(worldState.partyMaxHp * 0.65);
+        exitFocusVeilUI();
+        await persistWorldState();
+        renderAllUI();
+        showToast(`Recovery Study Complete! Party restored to ${worldState.partyHp} HP (+${earnedShards} Shards).`, "success");
+        return;
+      }
+
+      // Apply Banked Focus Power Strike to Dungeon Gate Boss OR Main Realm Boss
+      const strikeDamage = Math.max(40, localTimer.bankedFocusPower);
+      const activeGate = getActiveGate();
+
+      if (activeGate) {
+        if (activeGate.kills >= activeGate.quota) {
+          activeGate.bossHp = Math.max(0, activeGate.bossHp - strikeDamage);
+          if (activeGate.bossHp <= 0) {
+            // Gate Cleared!
+            me.shards += activeGate.rewardShards;
+            if (me.hourglasses < 3) me.hourglasses += 1;
+            worldState.dungeonGates = worldState.dungeonGates.filter((g) => g.id !== activeGate.id);
+            worldState.activeGateId = null;
+            if (worldState.dungeonGates.length === 0) {
+              worldState.dungeonGates.push(spawnRandomDungeonGate(worldState.currentRealmId));
+            }
+            showToast(`${activeGate.rank} Gate Cleared! +${activeGate.rewardShards} Shards & +1 Chronos Hourglass!`, "gold");
+          }
+        }
+      } else if (worldState.bossActive) {
+        await dealDamageToRealmBoss(strikeDamage);
+      }
+
+      // Chance to spawn a new Dungeon Gate after completing a study session
+      if ((worldState.dungeonGates || []).length < 3 && Math.random() < 0.35) {
+        worldState.dungeonGates.push(spawnRandomDungeonGate(worldState.currentRealmId));
+      }
+
+      exitFocusVeilUI();
+      await persistWorldState();
+      renderAllUI();
+
+      let summaryMsg = `Raid Complete (${studiedMins}m)! +${earnedShards} ◆ Shards, +${earnedXp} XP.`;
+      if (foundHourglass) summaryMsg += " RARE DROP: +1 Chronos Hourglass!";
+      showToast(summaryMsg, "gold");
+    }
+
+    async function dealDamageToRealmBoss(damage) {
+      const realm = getCurrentRealm();
+      worldState.bossCurrentHp = Math.max(0, worldState.bossCurrentHp - damage);
+      spawnVisualSlashEffect("#facc15", true);
+
+      if (worldState.bossCurrentHp <= 0) {
+        // Realm Boss Defeated!
+        worldState.bossActive = false;
+        worldState.realmWaveKills = 0;
+        worldState.bossesSlain += 1;
+
+        const rewardShards = 120 + realm.id * 25;
+        worldState.p1.shards += rewardShards;
+        worldState.p2.shards += rewardShards;
+
+        if (realm.id < REALMS_DATA.length) {
+          worldState.currentRealmId = realm.id + 1;
+          worldState.unlockedRealmId = Math.max(worldState.unlockedRealmId, realm.id + 1);
+          const nextRealm = getCurrentRealm();
+          worldState.bossCurrentHp = getScaledBossMaxHp(nextRealm);
+          showToast(`BOSS SLAIN: ${realm.boss.name}! Both heroes earned +${rewardShards} ◆ & unlocked ${nextRealm.name}!`, "gold");
+        } else {
+          // Completed Realm 13 -> Enter New Game+ Ascension!
+          worldState.ngPlus = (worldState.ngPlus || 0) + 1;
+          worldState.currentRealmId = 1;
+          worldState.bossCurrentHp = getScaledBossMaxHp(REALMS_DATA[0]);
+          showToast(`ASTRAL CONVERGENCE COMPLETE! Entering New Game+ ${worldState.ngPlus}!`, "gold");
+        }
+      }
+    }
+
+    function updateFocusVeilDisplay() {
+      const mins = Math.floor(localTimer.remainingSeconds / 60);
+      const secs = localTimer.remainingSeconds % 60;
+      document.getElementById("veil-timer-display").textContent =
+        `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+
+      const realm = getCurrentRealm();
+      const activeGate = getActiveGate();
+      document.getElementById("veil-realm-label").textContent = activeGate
+        ? `${activeGate.rank}: ${activeGate.title}`
+        : `REALM ${String(realm.id).padStart(2, "0")}: ${realm.name.toUpperCase()}`;
+
+      document.getElementById("veil-mode-label").textContent = activeGate
+        ? (activeGate.kills >= activeGate.quota ? `Gate Boss: ${activeGate.bossName}` : `Gate Swarm (${activeGate.kills}/${activeGate.quota})`)
+        : (worldState.bossActive ? `Boss Raid: ${realm.boss.name}` : `Swarm Defense (${worldState.realmWaveKills}/${getScaledQuota(realm)})`);
+
+      document.getElementById("veil-kills").textContent = localTimer.raidKills;
+      document.getElementById("veil-power").textContent = localTimer.bankedFocusPower;
+
+      const coopBadge = document.getElementById("veil-coop-badge");
+      if (isPartnerCurrentlyStudying()) {
+        coopBadge.classList.remove("hidden");
+      } else {
+        coopBadge.classList.add("hidden");
+      }
+
+      const me = worldState[session.slot];
+      const hgBtn = document.getElementById("btn-use-hourglass");
+      const hgLabel = document.getElementById("hourglass-btn-label");
+      const pausedBanner = document.getElementById("veil-paused-banner");
+
+      if (localTimer.paused) {
+        hgLabel.textContent = "Resume Study Timer";
+        pausedBanner.classList.remove("hidden");
+      } else {
+        hgLabel.textContent = `Pause (Hourglass: ${me.hourglasses})`;
+        pausedBanner.classList.add("hidden");
+      }
+      hgBtn.disabled = !localTimer.paused && me.hourglasses <= 0;
+    }
+
+    // Timer Button Controls
+    document.querySelectorAll(".start-timer-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mins = parseInt(btn.dataset.mins, 10);
+        startStudySession(mins);
+      });
+    });
+
+    document.getElementById("btn-start-custom").addEventListener("click", () => {
+      const mins = parseInt(document.getElementById("input-custom-mins").value, 10) || 30;
+      startStudySession(Math.min(240, Math.max(5, mins)));
+    });
+
+    document.getElementById("btn-extend-15").addEventListener("click", () => {
+      localTimer.totalSeconds += 15 * 60;
+      localTimer.remainingSeconds += 15 * 60;
+      updateFocusVeilDisplay();
+      showToast("Extended Study Raid by +15 minutes!", "success");
+    });
+
+    document.getElementById("btn-extend-30").addEventListener("click", () => {
+      localTimer.totalSeconds += 30 * 60;
+      localTimer.remainingSeconds += 30 * 60;
+      updateFocusVeilDisplay();
+      showToast("Extended Study Raid by +30 minutes!", "success");
+    });
+
+    document.getElementById("btn-use-hourglass").addEventListener("click", async () => {
+      const me = worldState[session.slot];
+      if (localTimer.paused) {
+        localTimer.paused = false;
+        if (me.activeRaid) {
+          me.activeRaid.isPaused = false;
+          me.activeRaid.endTime = Date.now() + localTimer.remainingSeconds * 1000;
+        }
+        await persistWorldState();
+        updateFocusVeilDisplay();
+        showToast("Study timer resumed!", "info");
+        return;
+      }
+
+      if (me.hourglasses <= 0) {
+        showToast("No Chronos Hourglasses remaining! Buy one in the Armory Shop.", "danger");
+        return;
+      }
+
+      me.hourglasses -= 1;
+      localTimer.paused = true;
+      if (me.activeRaid) {
+        me.activeRaid.isPaused = true;
+        me.activeRaid.remainingSecsWhenPaused = localTimer.remainingSeconds;
+      }
+      await persistWorldState();
+      updateFocusVeilDisplay();
+      renderAllUI();
+      showToast("Chronos Hourglass shattered! Timer frozen safely.", "info");
+    });
+
+    document.getElementById("btn-abandon-timer").addEventListener("click", async () => {
+      const ok = await showConfirm(
+        "Retreat From Study Raid?",
+        "Abandoning an active timer without a Chronos Hourglass forfeits this session's banked Focus Power and lets the enemy counter-attack Party HP."
+      );
+      if (!ok) return;
+
+      clearInterval(timerInterval);
+      timerInterval = null;
+      localTimer.running = false;
+      localTimer.paused = false;
+
+      const me = worldState[session.slot];
+      me.activeRaid = null;
+
+      const hasKnight = worldState.p1.heroClass === "knight" || worldState.p2.heroClass === "knight";
+      const retreatDamage = hasKnight ? 45 : 60;
+      worldState.partyHp = Math.max(0, worldState.partyHp - retreatDamage);
+
+      exitFocusVeilUI();
+      await persistWorldState();
+      renderAllUI();
+      showToast(`Retreated early! Party took -${retreatDamage} HP counter-damage.`, "danger");
+    });
+
+    // =========================================================================
+    // 8. STUDY TASK LOG & BANKED BOSS ULTIMATES
+    // =========================================================================
+    document.getElementById("task-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("input-new-task");
+      const text = input.value.trim();
+      if (!text) return;
+
+      const me = worldState[session.slot];
+      me.tasks.unshift({
+        id: "task_" + Date.now(),
+        text,
+        done: false
+      });
+      input.value = "";
+      await persistWorldState();
+      renderTasksAndUlts();
+    });
+
+    async function toggleStudyTask(taskId) {
+      const me = worldState[session.slot];
+      const task = me.tasks.find((t) => t.id === taskId);
+      if (!task) return;
+
+      task.done = !task.done;
+      if (task.done) {
+        if (me.ultCharges < 5) {
+          me.ultCharges += 1;
+          showToast(`Task complete! +1 Ultimate Charge banked (${me.ultCharges}/5).`, "gold");
+        } else {
+          me.shards += 8;
+          showToast("Ult Charges full (5/5)! Earned +8 ◆ bonus Shards instead.", "success");
+        }
+      }
+      await persistWorldState();
+      renderAllUI();
+    }
+
+    async function deleteStudyTask(taskId) {
+      const me = worldState[session.slot];
+      me.tasks = me.tasks.filter((t) => t.id !== taskId);
+      await persistWorldState();
+      renderTasksAndUlts();
+    }
+
+    document.getElementById("btn-unleash-ult").addEventListener("click", async () => {
+      const me = worldState[session.slot];
+      if (me.ultCharges <= 0) return;
+
+      const wpnMult = getHeroWeaponPower(me);
+      const cls = CLASSES[me.heroClass];
+      const baseUlt = me.heroClass === "sorcerer" ? 420 : 340;
+      const totalUltDamage = Math.round(baseUlt * wpnMult);
+
+      me.ultCharges -= 1;
+      spawnVisualSlashEffect(cls.color, true);
+
+      const activeGate = getActiveGate();
+      if (activeGate) {
+        if (activeGate.kills < activeGate.quota) {
+          const swarmClear = 45;
+          activeGate.kills = Math.min(activeGate.quota, activeGate.kills + swarmClear);
+          showToast(`${cls.ultName}! Obliterated ${swarmClear} Gate monsters!`, "gold");
+        } else {
+          activeGate.bossHp = Math.max(0, activeGate.bossHp - totalUltDamage);
+          showToast(`${cls.ultName}! Dealt ${totalUltDamage} DMG to ${activeGate.bossName}!`, "gold");
+          if (activeGate.bossHp <= 0) {
+            me.shards += activeGate.rewardShards;
+            if (me.hourglasses < 3) me.hourglasses += 1;
+            worldState.dungeonGates = worldState.dungeonGates.filter((g) => g.id !== activeGate.id);
+            worldState.activeGateId = null;
+          }
+        }
+      } else if (worldState.bossActive) {
+        showToast(`${cls.ultName}! Unleashed ${totalUltDamage} BURST DMG on ${getCurrentRealm().boss.name}!`, "gold");
+        await dealDamageToRealmBoss(totalUltDamage);
+      } else {
+        const realm = getCurrentRealm();
+        const quota = getScaledQuota(realm);
+        const swarmClear = Math.round(55 * wpnMult);
+        worldState.realmWaveKills = Math.min(quota, worldState.realmWaveKills + swarmClear);
+        showToast(`${cls.ultName}! Cleared ${swarmClear} swarm monsters!`, "gold");
+        if (worldState.realmWaveKills >= quota) {
+          worldState.bossActive = true;
+          worldState.bossCurrentHp = getScaledBossMaxHp(realm);
+        }
+      }
+
+      if (me.heroClass === "cleric") {
+        worldState.partyHp = Math.min(worldState.partyMaxHp, worldState.partyHp + Math.round(worldState.partyMaxHp * 0.25));
+      }
+
+      await persistWorldState();
+      renderAllUI();
+    });
+
+    // =========================================================================
+    // 9. DUNGEON GATES & WORLD MAP INTERACTIONS
+    // =========================================================================
+    function getActiveGate() {
+      if (!worldState.activeGateId) return null;
+      return (worldState.dungeonGates || []).find((g) => g.id === worldState.activeGateId) || null;
+    }
+
+    document.getElementById("btn-scan-gate").addEventListener("click", async () => {
+      if ((worldState.dungeonGates || []).length >= 3) {
+        showToast("Maximum 3 Dimensional Gates open at once. Clear one first!", "info");
+        return;
+      }
+      const newGate = spawnRandomDungeonGate(worldState.currentRealmId);
+      worldState.dungeonGates.push(newGate);
+      await persistWorldState();
+      renderDungeonGates();
+      showToast(`Dimensional Rift detected: ${newGate.rank} ${newGate.title}!`, "gold");
+    });
+
+    document.getElementById("btn-exit-gate").addEventListener("click", async () => {
+      worldState.activeGateId = null;
+      await persistWorldState();
+      renderAllUI();
+    });
+
+    // Camp Recovery Buttons
+    document.getElementById("btn-camp-heal-shards").addEventListener("click", async () => {
+      const me = worldState[session.slot];
+      if (me.shards < 30) {
+        showToast("Need 30 ◆ Shards to buy a Sanctuary Elixir!", "danger");
+        return;
+      }
+      me.shards -= 30;
+      worldState.partyHp = worldState.partyMaxHp;
+      await persistWorldState();
+      renderAllUI();
+      showToast("Party fully healed at Sanctuary Camp!", "success");
+    });
+
+    document.getElementById("btn-camp-recovery-session").addEventListener("click", () => {
+      startStudySession(15, "recovery");
+    });
+
+    document.getElementById("btn-join-partner-raid").addEventListener("click", () => {
+      startStudySession(25);
+    });
+
+    // =========================================================================
+    // 10. TOP-DOWN 16-BIT PIXEL ART CANVAS ENGINE
+    // =========================================================================
+    const canvas = document.getElementById("battle-canvas");
+    const ctx = canvas.getContext("2d");
+
+    let swarmMobs = [];
+    let projectiles = [];
+    let slashEffects = [];
+    let animFrameCount = 0;
+
+    function resizeBattleCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      // Keep crisp pixel-art internal resolution scaled cleanly
+      const scale = 2;
+      canvas.width = Math.max(320, Math.floor(rect.width / scale));
+      canvas.height = Math.max(180, Math.floor(rect.height / scale));
+    }
+
+    window.addEventListener("resize", resizeBattleCanvas);
+
+    function spawnVisualSlashEffect(color, isBigUlt = false) {
+      slashEffects.push({
+        x: canvas.width * 0.65,
+        y: canvas.height * 0.5 + (Math.random() * 40 - 20),
+        radius: isBigUlt ? 12 : 6,
+        maxRadius: isBigUlt ? 75 : 32,
+        color,
+        alpha: 1
+      });
+    }
+
+    function updateBattleSimulation() {
+      animFrameCount++;
+      const w = canvas.width;
+      const h = canvas.height;
+      const realm = getCurrentRealm();
+      const activeGate = getActiveGate();
+      const isBossFight = activeGate
+        ? activeGate.kills >= activeGate.quota
+        : worldState.bossActive;
+
+      // Hero anchor positions on left side of arena
+      const p1Pos = { x: w * 0.24, y: h * 0.42 };
+      const p2Pos = { x: w * 0.24, y: h * 0.64 };
+
+      // Spawn endless wave monsters if not in 1v2 Boss Fight
+      if (!isBossFight) {
+        const targetCount = localTimer.running ? 16 : 7;
+        if (swarmMobs.length < targetCount && animFrameCount % (localTimer.running ? 12 : 28) === 0) {
+          const template = realm.monsters[Math.floor(Math.random() * realm.monsters.length)];
+          swarmMobs.push({
+            x: w + 16,
+            y: h * (0.24 + Math.random() * 0.56),
+            speed: (localTimer.running ? 0.65 : 0.35) + Math.random() * 0.25,
+            hp: 30,
+            maxHp: 30,
+            name: template.name,
+            color: template.color,
+            shape: template.shape,
+            wobble: Math.random() * Math.PI * 2
+          });
+        }
+      } else {
+        swarmMobs = [];
+      }
+
+      // Move swarm mobs toward heroes
+      swarmMobs.forEach((mob) => {
+        mob.wobble += 0.12;
+        if (mob.x > w * 0.34) {
+          mob.x -= mob.speed;
+        }
+      });
+
+      // Heroes periodically launch auto-attacks
+      const attackInterval = localTimer.running ? 26 : 55;
+      if (animFrameCount % attackInterval === 0) {
+        [
+          { hero: worldState.p1, pos: p1Pos },
+          { hero: worldState.p2, pos: p2Pos }
+        ].forEach(({ hero, pos }) => {
+          const targetX = isBossFight ? w * 0.72 : (swarmMobs[0]?.x || w * 0.7);
+          const targetY = isBossFight ? h * 0.52 : (swarmMobs[0]?.y || h * 0.5);
+          projectiles.push({
+            x: pos.x + 12,
+            y: pos.y,
+            tx: targetX,
+            ty: targetY,
+            color: CLASSES[hero.heroClass]?.color || "#facc15",
+            cls: hero.heroClass,
+            life: 18
+          });
+        });
+      }
+
+      // Update projectiles
+      projectiles.forEach((p) => {
+        p.x += (p.tx - p.x) * 0.28;
+        p.y += (p.ty - p.y) * 0.28;
+        p.life -= 1;
+      });
+      projectiles = projectiles.filter((p) => p.life > 0);
+
+      // Damage frontmost swarm mobs when projectiles hit
+      if (swarmMobs.length > 0 && projectiles.some((p) => p.life === 2)) {
+        swarmMobs[0].hp -= localTimer.running ? 16 : 8;
+        if (swarmMobs[0].hp <= 0) {
+          spawnVisualSlashEffect(swarmMobs[0].color, false);
+          swarmMobs.shift();
+        }
+      }
+
+      // Update slash effects
+      slashEffects.forEach((s) => {
+        s.radius += (s.maxRadius - s.radius) * 0.2;
+        s.alpha -= 0.05;
+      });
+      slashEffects = slashEffects.filter((s) => s.alpha > 0);
+    }
+
+    // Draw Top-Down 16-Bit Pixel Hero Sprite with Visible Layered Upgrades
+    function drawPixelHero(ctx, hero, x, y, frame) {
+      const bob = Math.sin(frame * 0.1) * 1.5;
+      const py = Math.round(y + bob);
+      const px = Math.round(x);
+
+      const armItem = SHOP_ITEMS.find((i) => i.id === hero.equipped.armor);
+      const hatItem = SHOP_ITEMS.find((i) => i.id === hero.equipped.headgear);
+      const wpnItem = SHOP_ITEMS.find((i) => i.id === hero.equipped.weapon);
+      const auraItem = SHOP_ITEMS.find((i) => i.id === hero.equipped.aura);
+      const petItem = SHOP_ITEMS.find((i) => i.id === hero.equipped.pet);
+
+      // Layer 0: Equipped Aura
+      if (auraItem && auraItem.id !== "aura_none") {
+        ctx.save();
+        ctx.globalAlpha = 0.28 + Math.sin(frame * 0.15) * 0.1;
+        ctx.fillStyle = auraItem.color;
+        ctx.beginPath();
+        ctx.ellipse(px, py + 10, 14, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Shadow
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillRect(px - 7, py + 9, 14, 4);
+
+      // Layer 1: Cloak / Back Mantle
+      if (armItem && armItem.id !== "arm_tunic") {
+        ctx.fillStyle = armItem.color;
+        ctx.fillRect(px - 8, py - 4, 16, 13);
+      }
+
+      // Layer 2: Tunic / Armor Torso
+      ctx.fillStyle = armItem ? armItem.color : "#475569";
+      ctx.fillRect(px - 6, py - 3, 12, 11);
+      // Belt
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(px - 6, py + 4, 12, 2);
+
+      // Layer 3: Head & Skin
+      ctx.fillStyle = hero.skin || "#f5cba7";
+      ctx.fillRect(px - 5, py - 12, 10, 9);
+      // Eyes
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(px + 1, py - 9, 2, 2);
+
+      // Layer 4: Hair or Equipped Headgear
+      if (hatItem && hatItem.id === "hat_wizard") {
+        ctx.fillStyle = hatItem.color;
+        ctx.fillRect(px - 8, py - 13, 16, 3);
+        ctx.fillRect(px - 5, py - 18, 10, 5);
+        ctx.fillRect(px - 2, py - 22, 5, 4);
+      } else if (hatItem && hatItem.id === "hat_crown") {
+        ctx.fillStyle = hatItem.color;
+        ctx.fillRect(px - 5, py - 15, 10, 3);
+        ctx.fillRect(px - 5, py - 17, 2, 2);
+        ctx.fillRect(px - 1, py - 17, 2, 2);
+        ctx.fillRect(px + 3, py - 17, 2, 2);
+      } else if (hatItem && hatItem.id === "hat_blindfold") {
+        ctx.fillStyle = hero.hair || "#e2e8f0";
+        ctx.fillRect(px - 5, py - 14, 10, 3);
+        ctx.fillStyle = "#090d16";
+        ctx.fillRect(px - 5, py - 10, 10, 3);
+      } else {
+        ctx.fillStyle = hero.hair || "#1e293b";
+        ctx.fillRect(px - 5, py - 14, 10, 4);
+        ctx.fillRect(px - 6, py - 12, 2, 5);
+      }
+
+      // Layer 5: Equipped Weapon
+      const wpnColor = wpnItem ? wpnItem.color : "#cbd5e1";
+      ctx.fillStyle = wpnColor;
+      if (hero.heroClass === "knight") {
+        ctx.fillRect(px + 7, py - 10, 3, 14);
+        ctx.fillRect(px + 5, py + 1, 7, 2);
+      } else if (hero.heroClass === "sorcerer") {
+        ctx.fillRect(px + 7, py - 11, 2, 16);
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(px + 6, py - 14, 4, 4);
+      } else if (hero.heroClass === "ranger") {
+        ctx.fillRect(px + 7, py - 8, 2, 12);
+        ctx.fillRect(px + 9, py - 6, 2, 8);
+      } else {
+        // Cleric mace
+        ctx.fillRect(px + 7, py - 8, 2, 13);
+        ctx.fillRect(px + 5, py - 11, 6, 5);
+      }
+
+      // Layer 6: Pixel Pet Companion
+      if (petItem && petItem.id !== "pet_none") {
+        const petY = py + 6 + Math.cos(frame * 0.15) * 2;
+        const petX = px - 14;
+        ctx.fillStyle = petItem.color;
+        ctx.fillRect(petX - 3, petY - 3, 6, 5);
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(petX + 1, petY - 2, 1, 1);
+      }
+
+      // Nameplate above hero
+      ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+      ctx.fillRect(px - 22, py - 29, 44, 9);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "6px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(hero.name.slice(0, 10), px, py - 23);
+    }
+
+    function drawPixelMonster(ctx, mob) {
+      const mx = Math.round(mob.x);
+      const my = Math.round(mob.y + Math.sin(mob.wobble) * 1.5);
+
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.fillRect(mx - 6, my + 7, 12, 3);
+
+      ctx.fillStyle = mob.color;
+      if (mob.shape === "slime") {
+        ctx.fillRect(mx - 7, my - 2, 14, 9);
+        ctx.fillRect(mx - 5, my - 5, 10, 3);
+      } else if (mob.shape === "titan" || mob.shape === "golem") {
+        ctx.fillRect(mx - 8, my - 14, 16, 21);
+        ctx.fillRect(mx - 5, my - 19, 10, 5);
+      } else if (mob.shape === "spider") {
+        ctx.fillRect(mx - 6, my - 3, 12, 7);
+        ctx.fillRect(mx - 9, my - 1, 3, 5);
+        ctx.fillRect(mx + 6, my - 1, 3, 5);
+      } else {
+        ctx.fillRect(mx - 6, my - 9, 12, 16);
+      }
+
+      // Glowing eyes
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(mx - 4, my - 5, 2, 2);
+      ctx.fillRect(mx - 1, my - 5, 2, 2);
+    }
+
+    function drawRealmBoss(ctx, x, y, title, primaryColor, accentColor, frame) {
+      const bx = Math.round(x);
+      const by = Math.round(y + Math.sin(frame * 0.06) * 3);
+
+      // Boss Shadow
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.beginPath();
+      ctx.ellipse(bx, by + 28, 28, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Aura ring
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(bx, by + 26, 32 + Math.sin(frame * 0.1) * 3, 12, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Massive Colossal Pixel Boss Body
+      ctx.fillStyle = primaryColor;
+      ctx.fillRect(bx - 20, by - 24, 40, 48);
+      // Shoulders & Crown/Horns
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(bx - 25, by - 20, 7, 16);
+      ctx.fillRect(bx + 18, by - 20, 7, 16);
+      ctx.fillRect(bx - 12, by - 34, 24, 10);
+
+      // Menacing Eyes
+      ctx.fillStyle = "#090d16";
+      ctx.fillRect(bx - 10, by - 16, 6, 4);
+      ctx.fillRect(bx + 4, by - 16, 6, 4);
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(bx - 9, by - 15, 3, 2);
+      ctx.fillRect(bx + 5, by - 15, 3, 2);
+    }
+
+    function renderBattleCanvas() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const realm = getCurrentRealm();
+      const activeGate = getActiveGate();
+
+      // 1. Top-Down Tile Ground
+      ctx.fillStyle = activeGate ? "#140c24" : realm.palette.ground;
+      ctx.fillRect(0, 0, w, h);
+
+      const tileSize = 24;
+      ctx.fillStyle = activeGate ? "#1f1238" : realm.palette.tile;
+      for (let gx = 0; gx < w; gx += tileSize * 2) {
+        for (let gy = 0; gy < h; gy += tileSize * 2) {
+          ctx.fillRect(gx, gy, tileSize, tileSize);
+          ctx.fillRect(gx + tileSize, gy + tileSize, tileSize, tileSize);
+        }
+      }
+
+      // Subtle Battlefield Path
+      ctx.fillStyle = "rgba(255,255,255,0.03)";
+      ctx.fillRect(0, h * 0.25, w, h * 0.52);
+
+      // 2. Draw Both Heroes
+      drawPixelHero(ctx, worldState.p1, w * 0.24, h * 0.42, animFrameCount);
+      drawPixelHero(ctx, worldState.p2, w * 0.24, h * 0.64, animFrameCount + 12);
+
+      // 3. Draw Swarm Monsters OR Sole Realm Boss
+      const isBossFight = activeGate
+        ? activeGate.kills >= activeGate.quota
+        : worldState.bossActive;
+
+      if (isBossFight) {
+        if (activeGate) {
+          drawRealmBoss(ctx, w * 0.72, h * 0.5, activeGate.bossName, activeGate.color, "#facc15", animFrameCount);
+        } else {
+          drawRealmBoss(ctx, w * 0.72, h * 0.5, realm.boss.name, realm.boss.color, realm.boss.accent, animFrameCount);
+        }
+      } else {
+        swarmMobs.forEach((mob) => drawPixelMonster(ctx, mob));
+      }
+
+      // 4. Projectiles & Slash Effects
+      projectiles.forEach((p) => {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.round(p.x) - 3, Math.round(p.y) - 2, 6, 4);
+      });
+
+      slashEffects.forEach((s) => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, s.alpha);
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    function gameLoop() {
+      updateBattleSimulation();
+      renderBattleCanvas();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // =========================================================================
+    // 11. FULL UI RENDERING FUNCTIONS
+    // =========================================================================
+    function renderAllUI() {
+      const me = worldState[session.slot];
+      const realm = getCurrentRealm();
+      const activeGate = getActiveGate();
+
+      // Header
+      document.getElementById("header-party-code").textContent = session.partyCode || "---";
+      document.getElementById("header-hp-text").textContent = `${worldState.partyHp} / ${worldState.partyMaxHp}`;
+      const hpPct = Math.max(0, Math.min(100, (worldState.partyHp / worldState.partyMaxHp) * 100));
+      document.getElementById("header-hp-bar").style.width = `${hpPct}%`;
+      document.getElementById("header-shards").textContent = me.shards;
+      document.getElementById("header-hourglasses").textContent = me.hourglasses;
+      document.getElementById("stat-today-mins").textContent = `${me.todayMins}m`;
+
+      const ngBadge = document.getElementById("ng-plus-badge");
+      if (worldState.ngPlus > 0) {
+        ngBadge.textContent = `NG+${worldState.ngPlus}`;
+        ngBadge.classList.remove("hidden");
+      } else {
+        ngBadge.classList.add("hidden");
+      }
+
+      // Partner Live Banner & Camp Recovery Banner
+      const partnerBanner = document.getElementById("partner-live-banner");
+      if (isPartnerCurrentlyStudying() && !localTimer.running) {
+        const partner = worldState[session.slot === "p1" ? "p2" : "p1"];
+        document.getElementById("partner-live-text").textContent = `${partner.name} is currently in a Study Raid!`;
+        partnerBanner.classList.remove("hidden");
+      } else {
+        partnerBanner.classList.add("hidden");
+      }
+
+      const campBanner = document.getElementById("camp-recovery-banner");
+      if (worldState.partyHp <= 0) {
+        campBanner.classList.remove("hidden");
+      } else {
+        campBanner.classList.add("hidden");
+      }
+
+      // Arena Realm & Objective Progress
+      const gateBadge = document.getElementById("arena-gate-badge");
+      const gateReturn = document.getElementById("canvas-gate-return");
+
+      if (activeGate) {
+        gateBadge.classList.remove("hidden");
+        gateReturn.classList.remove("hidden");
+        document.getElementById("arena-realm-num").textContent = activeGate.rank.toUpperCase();
+        document.getElementById("arena-theme-tag").textContent = "Dimensional Rift";
+        document.getElementById("arena-realm-title").textContent = activeGate.title;
+
+        const isGateBoss = activeGate.kills >= activeGate.quota;
+        const phasePill = document.getElementById("arena-phase-pill");
+        if (isGateBoss) {
+          phasePill.textContent = `GATE BOSS: ${activeGate.bossName.toUpperCase()}`;
+          phasePill.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 border border-rose-400 text-rose-300";
+          document.getElementById("objective-label").textContent = `${activeGate.bossName} HP: ${activeGate.bossHp} / ${activeGate.bossMaxHp}`;
+          const pct = Math.round((activeGate.bossHp / activeGate.bossMaxHp) * 100);
+          document.getElementById("objective-sublabel").textContent = `${pct}% HP Left`;
+          document.getElementById("objective-bar").style.width = `${pct}%`;
+          document.getElementById("objective-bar").className = "h-full rounded-full bg-gradient-to-r from-rose-600 to-purple-400 transition-all duration-300";
+          document.getElementById("canvas-enemy-name").textContent = `${activeGate.bossName} (Gate Boss)`;
+        } else {
+          phasePill.textContent = "GATE SWARM GAUNTLET";
+          phasePill.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-purple-500/20 border border-purple-400 text-purple-300";
+          document.getElementById("objective-label").textContent = `Gate Monsters Defeated: ${activeGate.kills} / ${activeGate.quota}`;
+          const pct = Math.round((activeGate.kills / activeGate.quota) * 100);
+          document.getElementById("objective-sublabel").textContent = `${pct}% to Gate Boss`;
+          document.getElementById("objective-bar").style.width = `${pct}%`;
+          document.getElementById("objective-bar").className = "h-full rounded-full bg-gradient-to-r from-purple-500 to-indigo-400 transition-all duration-300";
+          document.getElementById("canvas-enemy-name").textContent = `${activeGate.title} Swarm`;
+        }
+      } else {
+        gateBadge.classList.add("hidden");
+        gateReturn.classList.add("hidden");
+        document.getElementById("arena-realm-num").textContent = `REALM ${String(realm.id).padStart(2, "0")} / 13`;
+        document.getElementById("arena-theme-tag").textContent = realm.theme;
+        document.getElementById("arena-realm-title").textContent = realm.name;
+
+        const phasePill = document.getElementById("arena-phase-pill");
+        if (worldState.bossActive) {
+          const maxBossHp = getScaledBossMaxHp(realm);
+          phasePill.textContent = "PHASE 2: MULTI-DAY BOSS RAID";
+          phasePill.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 border border-rose-400 text-rose-300";
+          document.getElementById("objective-label").textContent = `${realm.boss.name} HP: ${worldState.bossCurrentHp.toLocaleString()} / ${maxBossHp.toLocaleString()}`;
+          const pct = Math.round((worldState.bossCurrentHp / maxBossHp) * 100);
+          document.getElementById("objective-sublabel").textContent = `${pct}% Remaining`;
+          document.getElementById("objective-bar").style.width = `${pct}%`;
+          document.getElementById("objective-bar").className = "h-full rounded-full bg-gradient-to-r from-rose-600 via-orange-500 to-amber-400 transition-all duration-300";
+          document.getElementById("canvas-enemy-name").textContent = `${realm.boss.name} — ${realm.boss.title}`;
+        } else {
+          const quota = getScaledQuota(realm);
+          phasePill.textContent = "PHASE 1: ENDLESS SWARM";
+          phasePill.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 border border-amber-400/50 text-amber-300";
+          document.getElementById("objective-label").textContent = `Swarm Monsters Defeated: ${worldState.realmWaveKills.toLocaleString()} / ${quota.toLocaleString()}`;
+          const pct = Math.round((worldState.realmWaveKills / quota) * 100);
+          document.getElementById("objective-sublabel").textContent = `${pct}% to Boss Unlock`;
+          document.getElementById("objective-bar").style.width = `${pct}%`;
+          document.getElementById("objective-bar").className = "h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300";
+          document.getElementById("canvas-enemy-name").textContent = `${realm.monsters[0].name} & Horde (9 Types)`;
+        }
+      }
+
+      renderPartyCards();
+      renderTasksAndUlts();
+      renderDungeonGates();
+      renderWorldMap();
+      renderShop();
+      renderSettings();
+    }
+
+    function renderPartyCards() {
+      const container = document.getElementById("party-cards-container");
+      container.innerHTML = ["p1", "p2"].map((slot) => {
+        const hero = worldState[slot];
+        const cls = CLASSES[hero.heroClass] || CLASSES.knight;
+        const wpn = SHOP_ITEMS.find((i) => i.id === hero.equipped.weapon);
+        const isMe = slot === session.slot;
+        const studyingNow = hero.activeRaid && hero.activeRaid.endTime > Date.now() && !hero.activeRaid.isPaused;
+
+        return `
+          <div class="bg-slate-900/90 border ${isMe ? "border-amber-400/60" : "border-slate-800"} rounded-2xl p-4 flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="w-3 h-3 rounded-full" style="background:${cls.color}"></span>
+                <div>
+                  <div class="flex items-center gap-2">
+                    <strong class="text-sm text-white">${hero.name}</strong>
+                    ${isMe ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">YOU</span>` : ""}
+                  </div>
+                  <p class="text-xs text-slate-400">Lv.${hero.level} ${cls.name}</p>
+                </div>
+              </div>
+              <span class="text-xs px-2.5 py-1 rounded-full ${studyingNow ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" : "bg-slate-800 text-slate-400"}">
+                ${studyingNow ? "Raiding Now" : "At Camp"}
+              </span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-300">
+              <div>Weapon: <strong class="text-amber-200">${wpn ? wpn.power + "×" : "1×"}</strong></div>
+              <div>Ults: <strong class="text-purple-300">${hero.ultCharges}/5</strong></div>
+              <div>Total: <strong class="text-emerald-300">${Math.round(hero.totalMins / 60 * 10) / 10}h</strong></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderTasksAndUlts() {
+      const me = worldState[session.slot];
+      const cls = CLASSES[me.heroClass];
+      document.getElementById("ult-charges-display").textContent = `${me.ultCharges} / 5`;
+
+      const ultBtn = document.getElementById("btn-unleash-ult");
+      ultBtn.disabled = me.ultCharges <= 0;
+      ultBtn.textContent = me.ultCharges > 0
+        ? `UNLEASH ${cls.ultName.toUpperCase()} (${me.ultCharges})`
+        : "UNLEASH ULTIMATE ATTACK";
+
+      const list = document.getElementById("task-list");
+      if (!me.tasks || me.tasks.length === 0) {
+        list.innerHTML = `<li class="text-xs text-slate-500 text-center py-4">Add your study tasks above to bank Boss Ultimates!</li>`;
+        return;
+      }
+
+      list.innerHTML = me.tasks.map((t) => `
+        <li class="flex items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+          <label class="flex items-center gap-2.5 cursor-pointer flex-1">
+            <input type="checkbox" ${t.done ? "checked" : ""} data-toggle-task="${t.id}"
+              class="w-4 h-4 rounded accent-amber-500 cursor-pointer" />
+            <span class="${t.done ? "line-through text-slate-500" : "text-slate-200"}">${t.text}</span>
+          </label>
+          <button data-del-task="${t.id}" class="text-slate-600 hover:text-rose-400 px-1.5 font-bold">×</button>
+        </li>
+      `).join("");
+
+      list.querySelectorAll("[data-toggle-task]").forEach((cb) => {
+        cb.addEventListener("change", () => toggleStudyTask(cb.dataset.toggleTask));
+      });
+      list.querySelectorAll("[data-del-task]").forEach((btn) => {
+        btn.addEventListener("click", () => deleteStudyTask(btn.dataset.delTask));
+      });
+    }
+
+    function renderDungeonGates() {
+      const container = document.getElementById("dungeon-gates-list");
+      const gates = worldState.dungeonGates || [];
+      if (gates.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500">No active rifts. Click "Scan Rift" to detect a gate.</p>`;
+        return;
+      }
+
+      container.innerHTML = gates.map((g) => {
+        const hrsLeft = Math.max(1, Math.round((g.expiresAt - Date.now()) / (1000 * 3600)));
+        const isEntered = worldState.activeGateId === g.id;
+        return `
+          <div class="bg-slate-950 border ${isEntered ? "border-purple-400" : "border-slate-800"} rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-pixel text-[10px]" style="color:${g.color}">${g.rank}</span>
+              <span class="text-[11px] text-slate-400">Closes in ${hrsLeft}h</span>
+            </div>
+            <div class="text-xs font-bold text-white">${g.title}</div>
+            <div class="text-[11px] text-slate-400">
+              Swarm: ${g.kills}/${g.quota} • Reward: <strong class="text-amber-300">+${g.rewardShards} ◆</strong>
+            </div>
+            <button data-enter-gate="${g.id}" class="w-full py-1.5 rounded-lg text-xs font-bold ${isEntered ? "bg-purple-600 text-white" : "bg-slate-800 hover:bg-slate-700 text-purple-200"}">
+              ${isEntered ? "Currently Inside Gate" : "Enter Dungeon Gate"}
+            </button>
+          </div>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-enter-gate]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          worldState.activeGateId = btn.dataset.enterGate;
+          await persistWorldState();
+          renderAllUI();
+          showToast("Entered Dimensional Gate! Study raids now clear this Gate.", "info");
+        });
+      });
+    }
+
+    function renderWorldMap() {
+      const grid = document.getElementById("world-map-grid");
+      document.getElementById("map-total-kills").textContent = worldState.totalKills.toLocaleString();
+      document.getElementById("map-bosses-slain").textContent = worldState.bossesSlain;
+
+      grid.innerHTML = REALMS_DATA.map((r) => {
+        const unlocked = r.id <= worldState.unlockedRealmId || worldState.ngPlus > 0;
+        const isCurrent = r.id === worldState.currentRealmId && !worldState.activeGateId;
+        const cleared = r.id < worldState.unlockedRealmId;
+
+        return `
+          <div class="rounded-2xl p-4 border ${isCurrent ? "border-amber-400 bg-slate-800/90" : unlocked ? "border-slate-700 bg-slate-950/90" : "border-slate-800/60 bg-slate-950/40 opacity-60"} flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-pixel text-[10px]" style="color:${r.palette.accent}">REALM ${String(r.id).padStart(2, "0")}</span>
+                <span class="text-[11px] font-semibold ${isCurrent ? "text-amber-300" : cleared ? "text-emerald-400" : "text-slate-500"}">
+                  ${isCurrent ? "ACTIVE" : cleared ? "CLEARED" : unlocked ? "UNLOCKED" : "LOCKED"}
+                </span>
+              </div>
+              <h3 class="font-bold text-sm text-white">${r.name}</h3>
+              <p class="text-[11px] text-slate-400 mt-0.5">${r.theme}</p>
+              <div class="mt-2.5 text-[11px] text-slate-300 space-y-1">
+                <div>Swarm Quota: <strong>${getScaledQuota(r).toLocaleString()}</strong> (9 Monster Types)</div>
+                <div>Boss: <strong class="text-rose-300">${r.boss.name}</strong> (${getScaledBossMaxHp(r).toLocaleString()} HP)</div>
+              </div>
+            </div>
+            ${unlocked && !isCurrent ? `
+              <button data-travel-realm="${r.id}" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-200">
+                Travel to Realm
+              </button>
+            ` : ""}
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("[data-travel-realm]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const targetId = parseInt(btn.dataset.travelRealm, 10);
+          worldState.currentRealmId = targetId;
+          worldState.activeGateId = null;
+          worldState.realmWaveKills = 0;
+          worldState.bossActive = false;
+          worldState.bossCurrentHp = getScaledBossMaxHp(getCurrentRealm());
+          await persistWorldState();
+          switchTab("arena");
+          renderAllUI();
+          showToast(`Traveled to ${getCurrentRealm().name}!`, "info");
+        });
+      });
+    }
+
+    let currentShopCategory = "all";
+    function renderShop() {
+      const me = worldState[session.slot];
+      document.getElementById("shop-balance").textContent = me.shards;
+
+      const filtered = SHOP_ITEMS.filter((item) => currentShopCategory === "all" || item.category === currentShopCategory);
+      const grid = document.getElementById("shop-items-grid");
+
+      grid.innerHTML = filtered.map((item) => {
+        const isConsumable = item.category === "consumable";
+        const owned = !isConsumable && me.inventory.includes(item.id);
+        const equipped = !isConsumable && me.equipped[item.category] === item.id;
+
+        let actionHtml = "";
+        if (isConsumable) {
+          actionHtml = `
+            <button data-buy-item="${item.id}" ${me.shards < item.cost || me.hourglasses >= 3 ? "disabled" : ""}
+              class="w-full pixel-btn py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs">
+              ${me.hourglasses >= 3 ? "Max Held (3/3)" : `Buy Hourglass (◆ ${item.cost})`}
+            </button>
+          `;
+        } else if (equipped) {
+          actionHtml = `<button disabled class="w-full py-2 rounded-xl bg-emerald-900/50 border border-emerald-500/40 text-emerald-300 font-bold text-xs">Equipped</button>`;
+        } else if (owned) {
+          actionHtml = `<button data-equip-item="${item.id}" class="w-full pixel-btn py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs">Equip Gear</button>`;
+        } else {
+          actionHtml = `
+            <button data-buy-item="${item.id}" ${me.shards < item.cost ? "disabled" : ""}
+              class="w-full pixel-btn py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+              Unlock (◆ ${item.cost})
+            </button>
+          `;
+        }
+
+        return `
+          <div class="bg-slate-950 border ${equipped ? "border-emerald-400/60" : "border-slate-800"} rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">${item.category}</span>
+                <span class="w-3.5 h-3.5 rounded-full border border-white/20" style="background:${item.color}"></span>
+              </div>
+              <h3 class="font-bold text-sm text-white">${item.name}</h3>
+              <p class="text-xs text-slate-400 mt-1 leading-relaxed">${item.desc}</p>
+            </div>
+            ${actionHtml}
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("[data-buy-item]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const item = SHOP_ITEMS.find((i) => i.id === btn.dataset.buyItem);
+          if (!item || me.shards < item.cost) return;
+
+          me.shards -= item.cost;
+          if (item.category === "consumable") {
+            me.hourglasses = Math.min(3, me.hourglasses + 1);
+            showToast("Purchased 1 Chronos Hourglass!", "info");
+          } else {
+            me.inventory.push(item.id);
+            me.equipped[item.category] = item.id;
+            recalcPartyMaxHp();
+            showToast(`Unlocked & equipped ${item.name}!`, "gold");
+          }
+          await persistWorldState();
+          renderAllUI();
+        });
+      });
+
+      grid.querySelectorAll("[data-equip-item]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const item = SHOP_ITEMS.find((i) => i.id === btn.dataset.equipItem);
+          if (!item) return;
+          me.equipped[item.category] = item.id;
+          recalcPartyMaxHp();
+          await persistWorldState();
+          renderAllUI();
+          showToast(`Equipped ${item.name}!`, "success");
+        });
+      });
+    }
+
+    function renderSettings() {
+      const me = worldState[session.slot];
+      document.getElementById("settings-party-code").textContent = session.partyCode;
+      document.getElementById("settings-slot-label").textContent = session.slot === "p1" ? "Hero Slot 1" : "Hero Slot 2";
+      document.getElementById("settings-hero-name").value = me.name;
+      document.getElementById("settings-hero-class").value = me.heroClass;
+    }
+
+    // =========================================================================
+    // 12. NAVIGATION TABS, SHOP FILTERS, SETTINGS & LOBBY INITIALIZATION
+    // =========================================================================
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
+      document.getElementById(`tab-${tabName}`).classList.remove("hidden");
+
+      document.querySelectorAll(".nav-tab-btn").forEach((b) => {
+        if (b.dataset.tab === tabName) {
+          b.className = "nav-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950";
+        } else {
+          b.className = "nav-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800";
+        }
+      });
+      if (tabName === "arena") resizeBattleCanvas();
+    }
+
+    document.querySelectorAll(".nav-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll(".shop-cat-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentShopCategory = btn.dataset.cat;
+        document.querySelectorAll(".shop-cat-btn").forEach((b) => {
+          b.className = b.dataset.cat === currentShopCategory
+            ? "shop-cat-btn px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs"
+            : "shop-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold";
+        });
+        renderShop();
+      });
+    });
+
+    // Save Hero Edits in Settings
+    document.getElementById("btn-save-hero-edits").addEventListener("click", async () => {
+      const me = worldState[session.slot];
+      const newName = document.getElementById("settings-hero-name").value.trim();
+      const newClass = document.getElementById("settings-hero-class").value;
+      if (newName) me.name = newName;
+      me.heroClass = newClass;
+      await persistWorldState();
+      renderAllUI();
+      showToast("Hero profile updated!", "success");
+    });
+
+    // Export / Import JSON Save File
+    document.getElementById("btn-export-json").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(worldState, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ChroniclesOfFocus_${session.partyCode}_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Campaign backup downloaded!", "success");
+    });
+
+    function handleJsonImport(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed.partyCode || !parsed.p1 || !parsed.p2) throw new Error("Invalid save format");
+          worldState = parsed;
+          session.partyCode = parsed.partyCode;
+          await persistWorldState();
+          document.getElementById("setup-modal").classList.add("hidden");
+          renderAllUI();
+          showToast(`Restored Party ${parsed.partyCode} from backup!`, "gold");
+        } catch (err) {
+          showToast("Could not read save file. Please select a valid Chronicles of Focus .json file.", "danger");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    document.getElementById("settings-import-file").addEventListener("change", (e) => handleJsonImport(e.target.files[0]));
+    document.getElementById("setup-import-file").addEventListener("change", (e) => handleJsonImport(e.target.files[0]));
+
+    document.getElementById("btn-switch-party").addEventListener("click", () => {
+      document.getElementById("setup-modal").classList.remove("hidden");
+    });
+
+    // Setup Lobby Controls
+    let draftSetup = {
+      slot: "p1",
+      heroClass: "knight",
+      skin: SKIN_TONES[1],
+      hair: HAIR_COLORS[0]
+    };
+
+    function renderSetupLobby() {
+      // Slot buttons
+      document.querySelectorAll(".slot-select-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          draftSetup.slot = btn.dataset.slot;
+          document.querySelectorAll(".slot-select-btn").forEach((b) => {
+            b.className = b.dataset.slot === draftSetup.slot
+              ? "slot-select-btn px-3 py-2.5 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-amber-200 font-semibold text-xs sm:text-sm"
+              : "slot-select-btn px-3 py-2.5 rounded-xl border border-slate-600 bg-slate-900 text-slate-300 font-semibold text-xs sm:text-sm";
+          });
+        });
+      });
+
+      // Skin Picker
+      const skinPicker = document.getElementById("skin-picker");
+      skinPicker.innerHTML = SKIN_TONES.map((c) => `
+        <button type="button" data-skin="${c}" class="w-6 h-6 rounded-full border-2 ${draftSetup.skin === c ? "border-white scale-110" : "border-slate-700"}" style="background:${c}"></button>
+      `).join("");
+      skinPicker.querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => {
+          draftSetup.skin = b.dataset.skin;
+          renderSetupLobby();
+        });
+      });
+
+      // Hair Picker
+      const hairPicker = document.getElementById("hair-picker");
+      hairPicker.innerHTML = HAIR_COLORS.map((c) => `
+        <button type="button" data-hair="${c}" class="w-6 h-6 rounded-full border-2 ${draftSetup.hair === c ? "border-white scale-110" : "border-slate-700"}" style="background:${c}"></button>
+      `).join("");
+      hairPicker.querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => {
+          draftSetup.hair = b.dataset.hair;
+          renderSetupLobby();
+        });
+      });
+
+      // Class Grid
+      const classGrid = document.getElementById("class-grid");
+      classGrid.innerHTML = Object.values(CLASSES).map((cls) => `
+        <button type="button" data-cls="${cls.id}"
+          class="text-left p-3 rounded-xl border ${draftSetup.heroClass === cls.id ? "border-amber-400 bg-amber-500/15" : "border-slate-700 bg-slate-900/80 hover:border-slate-500"}">
+          <div class="flex items-center justify-between">
+            <strong class="text-xs sm:text-sm text-white">${cls.name}</strong>
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${cls.color}"></span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1 leading-snug">${cls.desc}</p>
+        </button>
+      `).join("");
+      classGrid.querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => {
+          draftSetup.heroClass = b.dataset.cls;
+          renderSetupLobby();
+        });
+      });
+
+      // Render Live Preview Sprite in Setup Modal
+      const pCanvas = document.getElementById("setup-preview-canvas");
+      const pCtx = pCanvas.getContext("2d");
+      pCtx.clearRect(0, 0, 96, 96);
+      const previewHero = createDefaultHero(
+        draftSetup.slot,
+        document.getElementById("input-hero-name").value.trim() || "Hero",
+        draftSetup.heroClass,
+        draftSetup.skin,
+        draftSetup.hair
+      );
+      pCtx.save();
+      pCtx.scale(2.2, 2.2);
+      drawPixelHero(pCtx, previewHero, 22, 26, 0);
+      pCtx.restore();
+    }
+
+    document.getElementById("input-hero-name").addEventListener("input", renderSetupLobby);
+
+    document.getElementById("btn-enter-world").addEventListener("click", () => {
+      const code = document.getElementById("input-party-code").value;
+      const heroName = document.getElementById("input-hero-name").value.trim();
+      connectToParty(code, draftSetup.slot, {
+        name: heroName,
+        heroClass: draftSetup.heroClass,
+        skin: draftSetup.skin,
+        hair: draftSetup.hair
+      });
+    });
+
+    // =========================================================================
+    // 13. WINDOW ONLOAD BOOTSTRAP
+    // =========================================================================
+    window.onload = async function () {
+      resizeBattleCanvas();
+      renderSetupLobby();
+      requestAnimationFrame(gameLoop);
+
+      // Auto-resume saved party session if user previously joined on this device
+      const savedSessionRaw = localStorage.getItem(LOCAL_SESSION_KEY);
+      if (savedSessionRaw) {
+        try {
+          const saved = JSON.parse(savedSessionRaw);
+          if (saved.partyCode && saved.slot) {
+            await connectToParty(saved.partyCode, saved.slot, null);
+          }
+        } catch (e) {
+          console.warn("Could not auto-resume session:", e);
+        }
+      }
+    };
+  </script>
+</body>
+</html>
